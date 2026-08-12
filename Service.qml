@@ -8,6 +8,8 @@ QtObject {
 
   property string state: "stopped"
   property double transitionDeadline: 0
+  property double transitionVisibleUntil: 0
+  property bool transitionTargetSeen: false
   property string controlError: ""
   property string bindingError: ""
   property string bindingShortcut: ""
@@ -19,6 +21,7 @@ QtObject {
 
   readonly property bool transitioning:
     state === "starting" || state === "stopping"
+  readonly property int minimumTransitionMs: 1400
   readonly property string tooltip: controlError !== "" ? controlError
     : state === "starting" ? "Wispr Flow is starting"
     : state === "stopping" ? "Wispr Flow is stopping"
@@ -48,13 +51,19 @@ QtObject {
     var becameRunning = actual === "running" && state !== "running"
     var waitingForStart = state === "starting" && actual === "stopped"
     var waitingForStop = state === "stopping" && actual === "running"
+    var reachedTarget = state === "starting" && actual === "running"
+      || state === "stopping" && actual === "stopped"
+    if (reachedTarget) transitionTargetSeen = true
+    if (reachedTarget && Date.now() < transitionVisibleUntil) return
     if ((waitingForStart || waitingForStop)
-        && Date.now() < transitionDeadline) return
+        && !transitionTargetSeen && Date.now() < transitionDeadline) return
     if (waitingForStart) controlError = "Wispr Flow did not start."
     if (waitingForStop) controlError = "Wispr Flow did not stop."
 
     state = actual
     transitionDeadline = 0
+    transitionVisibleUntil = 0
+    transitionTargetSeen = false
     if (becameRunning && !floatingWidgetEnabled) {
       floatingWidgetTimer.interval = 3500
       floatingWidgetTimer.restart()
@@ -75,6 +84,8 @@ QtObject {
     var action = state === "running" ? "stop" : "start"
     state = action === "start" ? "starting" : "stopping"
     transitionDeadline = Date.now() + 30000
+    transitionVisibleUntil = Date.now() + minimumTransitionMs
+    transitionTargetSeen = false
     controlError = ""
     controlProcess.command = ["bash", controlScript, action]
     controlProcess.running = true
@@ -124,6 +135,8 @@ QtObject {
         if (root.transitioning && Date.now() >= root.transitionDeadline) {
           root.state = root.state === "starting" ? "stopped" : "running"
           root.transitionDeadline = 0
+          root.transitionVisibleUntil = 0
+          root.transitionTargetSeen = false
         }
       }
     }
@@ -138,6 +151,8 @@ QtObject {
     onExited: function(exitCode) {
       if (exitCode !== 0) {
         root.transitionDeadline = 0
+        root.transitionVisibleUntil = 0
+        root.transitionTargetSeen = false
         root.controlError = String(controlStderr.text || "").trim()
           || "Wispr Flow could not be controlled."
         console.warn(root.controlError)
