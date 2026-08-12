@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "ilyazar.wispr-flow",
+  "name": "Wispr Flow",
+  "version": "0.2.0",
+  "author": "ilyaZar",
+  "license": "MIT",
+  "description": "Wispr Flow status, shortcut, and dictionary controls.",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Wispr Flow",
+    "description": "Control Wispr Flow from the Omarchy bar.",
+    "category": "Status",
+    "allowMultiple": false,
+    "defaultSection": "center",
+    "defaults": {
+      "floatingWidget": true,
+      "toggleShortcut": "Ctrl+Shift+Insert"
+    },
+    "schema": [
+      {
+        "key": "floatingWidget",
+        "type": "boolean",
+        "label": "Floating widget",
+        "defaultValue": true,
+        "description": "Show the horizontal, movable Wispr Flow bar."
+      },
+      {
+        "key": "toggleShortcut",
+        "type": "string",
+        "label": "App shortcut",
+        "defaultValue": "Ctrl+Shift+Insert",
+        "description": "Shortcut used to start or stop Wispr Flow."
+      }
+    ]
+  }
+}
