@@ -198,8 +198,8 @@ Panel {
               PanelToolTip {
                 visible: floatingWidgetSwitch.containsMouse
                 text: root.floatingWidgetEnabled
-                  ? "Hide the horizontal Flow bar"
-                  : "Show the movable Flow bar"
+                  ? "Hide the horizontal flow bar"
+                  : "Show the horizontal flow bar"
               }
             }
           }
