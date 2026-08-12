@@ -207,9 +207,8 @@ KeyboardPanel {
 
             Text {
               anchors.verticalCenter: parent.verticalCenter
-              text: "Center"
-              color: root.trayPosition
-                ? root.foreground : Color.accent
+              text: root.trayPosition ? "Center" : "Tray"
+              color: root.foreground
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
             }
@@ -226,15 +225,6 @@ KeyboardPanel {
                   ? "Move the purple dot back beside the center clock"
                   : "Move the purple dot beside the tray icons"
               }
-            }
-
-            Text {
-              anchors.verticalCenter: parent.verticalCenter
-              text: "Tray"
-              color: root.trayPosition
-                ? Color.accent : root.foreground
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.caption
             }
           }
 

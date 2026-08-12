@@ -22,8 +22,10 @@ Panel {
   readonly property color dim: Qt.darker(Color.foreground, 1.5)
   readonly property string toggleShortcut: String(setting(
     "toggleShortcut", defaultToggleShortcut))
-  readonly property bool floatingWidgetEnabled:
-    setting("floatingWidget", true) !== false
+  readonly property bool microphoneMode:
+    setting("microphoneMode", false) === true
+  readonly property bool showingMicrophone: microphoneMode
+    && wispr && wispr.dictationState === "recording"
   property bool applyingShortcut: false
   property bool nativeMenuOpen: false
   property string pendingShortcut: ""
@@ -42,9 +44,11 @@ Panel {
   }
 
   function persistSettings(values) {
-    var entry = { id: root.moduleName }
-    for (var existing in root.settings)
-      if (existing !== "id") entry[existing] = root.settings[existing]
+    var entry = {
+      id: root.moduleName,
+      microphoneMode: root.microphoneMode,
+      toggleShortcut: root.toggleShortcut
+    }
     for (var key in values) entry[key] = values[key]
 
     root.settings = entry
@@ -160,10 +164,10 @@ Panel {
     applyShortcut(defaultToggleShortcut)
   }
 
-  function setFloatingWidgetEnabled(enabled) {
-    persistSettings({ floatingWidget: enabled })
-    if (wispr && typeof wispr.setFloatingWidgetEnabled === "function")
-      wispr.setFloatingWidgetEnabled(enabled)
+  function setMicrophoneMode(enabled) {
+    persistSettings({ microphoneMode: enabled })
+    if (wispr && typeof wispr.setMicrophoneMode === "function")
+      wispr.setMicrophoneMode(enabled)
   }
 
   function openFlow(path, closePanel) {
@@ -182,8 +186,8 @@ Panel {
     ensureNativeTrayHidden()
     if (wispr && typeof wispr.configureBinding === "function")
       wispr.configureBinding(toggleShortcut)
-    if (wispr && typeof wispr.setFloatingWidgetEnabled === "function")
-      wispr.setFloatingWidgetEnabled(floatingWidgetEnabled)
+    if (wispr && typeof wispr.setMicrophoneMode === "function")
+      wispr.setMicrophoneMode(microphoneMode)
   })
 
   Connections {
@@ -222,12 +226,12 @@ Panel {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: "●"
+    text: root.showingMicrophone ? "󰍬" : "●"
     foreground: "#a77bd8"
     useActiveColor: false
     active: root.opened || root.nativeMenuOpen
     slotSize: Style.bar.statusSlot
-    fontSize: root.dotSize
+    fontSize: root.showingMicrophone ? Style.font.caption : root.dotSize
     tooltipText: root.wispr ? root.wispr.tooltip : "Wispr Flow"
     onPressed: function(mouseButton) {
       if (mouseButton === Qt.RightButton) {
@@ -277,7 +281,7 @@ Panel {
           width: parent.width
           implicitHeight: Math.max(
             keyBindingsHeader.implicitHeight,
-            floatingWidgetRow.implicitHeight)
+            displayModeRow.implicitHeight)
 
           PanelSectionHeader {
             id: keyBindingsHeader
@@ -287,33 +291,34 @@ Panel {
           }
 
           Row {
-            id: floatingWidgetRow
+            id: displayModeRow
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             spacing: Style.space(5)
 
             PanelSectionHeader {
-              id: floatingWidgetLabel
-              text: "Floating widget"
+              id: displayModeLabel
+              text: root.microphoneMode
+                ? "Wispr Flow widget" : "Microphone"
               anchors.verticalCenter: parent.verticalCenter
             }
 
             ToggleSwitch {
-              id: floatingWidgetSwitch
-              anchors.verticalCenter: floatingWidgetLabel.verticalCenter
+              id: displayModeSwitch
+              anchors.verticalCenter: displayModeLabel.verticalCenter
               anchors.verticalCenterOffset: Math.round(
-                floatingWidgetLabel.topPadding / 2)
+                displayModeLabel.topPadding / 2)
               trackHeight: Math.round(
-                floatingWidgetLabel.font.pixelSize * 1.2)
+                displayModeLabel.font.pixelSize * 1.2)
               cursorPad: Style.space(3)
-              checked: root.floatingWidgetEnabled
-              onToggled: root.setFloatingWidgetEnabled(!checked)
+              checked: root.microphoneMode
+              onToggled: root.setMicrophoneMode(!checked)
 
               PanelToolTip {
-                visible: floatingWidgetSwitch.containsMouse
-                text: root.floatingWidgetEnabled
-                  ? "Hide the horizontal flow bar"
-                  : "Show the horizontal flow bar"
+                visible: displayModeSwitch.containsMouse
+                text: root.microphoneMode
+                  ? "Switch to the horizontal Wispr Flow widget"
+                  : "Switch to the purple microphone indicator"
               }
             }
           }

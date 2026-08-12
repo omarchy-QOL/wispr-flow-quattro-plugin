@@ -15,7 +15,8 @@ QtObject {
   property string bindingShortcut: ""
   property string activeShortcut: ""
   property bool bindingRequested: false
-  property bool floatingWidgetEnabled: true
+  property bool microphoneMode: false
+  property string dictationState: "idle"
 
   signal bindingFinished(string shortcut, bool success)
 
@@ -25,6 +26,10 @@ QtObject {
   readonly property string tooltip: controlError !== "" ? controlError
     : state === "starting" ? "Wispr Flow is starting"
     : state === "stopping" ? "Wispr Flow is stopping"
+    : state === "running" && dictationState === "recording"
+      ? "Wispr Flow is listening"
+    : state === "running" && dictationState === "transcribing"
+      ? "Wispr Flow is processing"
     : state === "running" ? "Wispr Flow is running"
     : "Wispr Flow is stopped"
   readonly property string statusError: "Wispr Flow status is unavailable."
@@ -32,6 +37,8 @@ QtObject {
     Qt.resolvedUrl("wispr_flow_control.sh"))
   readonly property string bindingScript: localPath(
     Qt.resolvedUrl("wispr_flow_bindings.sh"))
+  readonly property string dictationStatusScript: localPath(
+    Qt.resolvedUrl("wispr_flow_dictation_status.sh"))
   readonly property string bindingOwner: Date.now().toString(36) + "-"
     + Math.random().toString(36).slice(2)
 
@@ -44,6 +51,12 @@ QtObject {
   function refreshStatus() {
     if (statusProcess.running) return
     statusProcess.running = true
+  }
+
+  function acceptDictationState(value) {
+    var next = String(value || "").trim()
+    if (["idle", "recording", "transcribing"].indexOf(next) !== -1)
+      dictationState = next
   }
 
   function acceptStatus(actual) {
@@ -64,18 +77,18 @@ QtObject {
     transitionDeadline = 0
     transitionVisibleUntil = 0
     transitionTargetSeen = false
-    if (becameRunning && !floatingWidgetEnabled) {
-      floatingWidgetTimer.interval = 3500
-      floatingWidgetTimer.restart()
+    if (becameRunning && microphoneMode) {
+      displayModeTimer.interval = 3500
+      displayModeTimer.restart()
     }
   }
 
-  function setFloatingWidgetEnabled(enabled) {
-    var changed = floatingWidgetEnabled !== enabled
-    floatingWidgetEnabled = enabled
+  function setMicrophoneMode(enabled) {
+    var changed = microphoneMode !== enabled
+    microphoneMode = enabled
     if (state === "running" && changed) {
-      floatingWidgetTimer.interval = 100
-      floatingWidgetTimer.restart()
+      displayModeTimer.interval = 100
+      displayModeTimer.restart()
     }
   }
 
@@ -142,6 +155,15 @@ QtObject {
     }
   }
 
+  property Process dictationStatusProcess: Process {
+    command: ["bash", root.dictationStatusScript]
+    running: true
+    stdout: SplitParser {
+      onRead: function(line) { root.acceptDictationState(line) }
+    }
+    onExited: root.dictationState = "idle"
+  }
+
   property Process controlProcess: Process {
     id: controlProcess
     stderr: StdioCollector {
@@ -198,13 +220,13 @@ QtObject {
     }
   }
 
-  property Timer floatingWidgetTimer: Timer {
-    id: floatingWidgetTimer
+  property Timer displayModeTimer: Timer {
+    id: displayModeTimer
     onTriggered: if (root.state === "running") Quickshell.execDetached([
       "wispr-flow",
-      root.floatingWidgetEnabled
-        ? "wispr-flow://flow-bar/show"
-        : "wispr-flow://flow-bar/hide"
+      root.microphoneMode
+        ? "wispr-flow://flow-bar/hide"
+        : "wispr-flow://flow-bar/show"
     ])
   }
 

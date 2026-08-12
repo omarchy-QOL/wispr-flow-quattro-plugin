@@ -44,8 +44,10 @@ remains hidden. Open the Omarchy tray manager and choose **Show** for
 `Wispr Flow_status_icon_1` before disabling or removing the plugin if you want
 the native icon back.
 
-Use **Floating widget** at the top right to show or hide Wispr's recording bar.
-The bar stays horizontal and can be dragged between screen edges.
+Use the **Flow widget** / **Microphone** switch at the top right of the
+left-click panel to choose the dictation display. **Flow widget** shows Wispr's
+horizontal, movable recording bar. **Microphone** hides that bar and changes
+the purple dot into a purple microphone while Wispr is listening.
 
 Under **Key Bindings**, change the app shortcut or reset it to
 `Ctrl+Shift+Insert`. Recording remains managed by Wispr Flow, where it is

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "ilyazar.wispr-flow",
   "name": "Wispr Flow",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "author": "ilyaZar",
   "license": "MIT",
   "description": "Wispr Flow status and tray menu controls.",
@@ -22,16 +22,16 @@
     "allowMultiple": false,
     "defaultSection": "center",
     "defaults": {
-      "floatingWidget": true,
+      "microphoneMode": false,
       "toggleShortcut": "Ctrl+Shift+Insert"
     },
     "schema": [
       {
-        "key": "floatingWidget",
+        "key": "microphoneMode",
         "type": "boolean",
-        "label": "Floating widget",
-        "defaultValue": true,
-        "description": "Show the horizontal, movable Wispr Flow bar."
+        "label": "Dictation display",
+        "defaultValue": false,
+        "description": "Use the purple microphone indicator instead of the Flow widget."
       },
       {
         "key": "toggleShortcut",
