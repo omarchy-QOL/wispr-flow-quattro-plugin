@@ -4,14 +4,13 @@ Adds a purple Wispr Flow control to the Quattro bar.
 
 ## Install Wispr Flow
 
-This plugin requires our [Wispr Flow Omarchy][wispr-flow] fork and does not
-install it. Until the fork publishes packages, install its AppImage build:
+This plugin requires [Wispr Flow Omarchy][wispr-flow] and does not install it.
+Install the app from our organization first:
 
 ```bash
 git clone https://github.com/wispr-flow-omarchy/wispr-flow-omarchy.git
 cd wispr-flow-omarchy
-./build.sh --build appimage --clean no \
-  --exe "/path/to/Wispr Flow Setup-v1.6.7.exe"
+./build.sh --build appimage --clean no
 appimage="$(find build-linux/appimage -maxdepth 1 \
   -name '*.AppImage' -print -quit)"
 install -Dm755 "$appimage" ~/.local/bin/wispr-flow
@@ -28,8 +27,8 @@ omarchy bar move ilyazar.wispr-flow --after omarchy.clock
 
 ## Use
 
-Click the purple circle to open its controls. Right-click it to start or stop
-Wispr Flow.
+The purple circle appears while Wispr Flow is running. Right-click it to stop
+the app; use the configured shortcut to start it again.
 
 Use **Floating widget** at the top right to show or hide Wispr's recording bar.
 The bar stays horizontal and can be dragged between screen edges.

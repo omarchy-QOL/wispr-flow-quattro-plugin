@@ -7,16 +7,14 @@ Panel {
   moduleName: "ilyazar.wispr-flow"
 
   readonly property string defaultToggleShortcut: "Ctrl+Shift+Insert"
+  readonly property int dotSize: 15
   readonly property var wispr: bar && bar.shell
     ? bar.shell.serviceFor(moduleName) : null
-  readonly property string wisprState: wispr ? wispr.state : "hidden"
-  readonly property bool shown: wisprState !== "hidden"
+  readonly property string wisprState: wispr ? wispr.state : "stopped"
+  readonly property bool shown: wisprState !== "stopped"
   readonly property bool transitioning: wisprState === "starting"
     || wisprState === "stopping"
-  readonly property color foreground: bar ? bar.foreground : Color.foreground
-  readonly property color dim: Qt.darker(foreground, 1.5)
-  readonly property color urgent: bar ? bar.urgent : Color.urgent
-  readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
+  readonly property color dim: Qt.darker(Color.foreground, 1.5)
   readonly property string toggleShortcut: String(setting(
     "toggleShortcut", defaultToggleShortcut))
   readonly property bool floatingWidgetEnabled:
@@ -25,57 +23,16 @@ Panel {
   property string pendingShortcut: ""
   property string shortcutApplyError: ""
 
-  function modifierName(token) {
-    var upper = String(token || "").toUpperCase()
-    if (["SUPER", "META", "WIN"].indexOf(upper) >= 0) return "SUPER"
-    if (["CTRL", "CONTROL"].indexOf(upper) >= 0) return "CTRL"
-    if (upper === "ALT" || upper === "SHIFT") return upper
-    return ""
+  component Caption: Text {
+    width: parent.width
+    color: root.dim
+    font.pixelSize: Style.font.caption
   }
 
-  function isMainKey(token) {
-    var upper = String(token || "").toUpperCase()
-    if (/^[A-Z0-9]$/.test(upper)) return true
-    if (/^F(?:[1-9]|[12][0-9]|3[0-5])$/.test(upper)) return true
-
-    return [
-      "BACKSPACE", "CAPSLOCK", "CAPS_LOCK", "DELETE", "DOWN", "END",
-      "ESCAPE", "ESC", "HOME", "INSERT", "INS", "LEFT", "NUMLOCK",
-      "NUM_LOCK", "PAGEDOWN", "PAGE_DOWN", "PAGEUP", "PAGE_UP", "PAUSE",
-      "PRINT", "PRINTSCREEN", "RETURN", "ENTER", "RIGHT", "SCROLLLOCK",
-      "SCROLL_LOCK", "SPACE", "TAB", "UP"
-    ].indexOf(upper) >= 0
-  }
-
-  function shortcutProblem(value) {
-    var candidate = String(value || "").trim()
-    if (candidate === "") return "Enter a shortcut."
-    if (candidate.length > 128) return "The shortcut is too long."
-
-    var parts = candidate.split("+")
-    if (parts.length > 5) return "Use no more than four modifiers."
-
-    var seenModifiers = ({})
-    var mainKeys = 0
-    for (var i = 0; i < parts.length; i++) {
-      var token = String(parts[i] || "").trim()
-      if (token === "") return "Remove the empty key beside +."
-
-      var modifier = modifierName(token)
-      if (modifier !== "") {
-        if (seenModifiers[modifier]) return "Use each modifier only once."
-        seenModifiers[modifier] = true
-      } else {
-        mainKeys += 1
-        if (mainKeys > 1) return "Choose exactly one main key."
-        if (!isMainKey(token))
-          return "That main key is not supported. Use ? for examples."
-      }
-    }
-
-    if (mainKeys === 0)
-      return "Add a main key; a modifier alone is not valid."
-    return ""
+  component SmallButton: Button {
+    fontSize: Style.font.bodySmall
+    bordered: true
+    focusable: true
   }
 
   function persistSettings(values) {
@@ -91,8 +48,10 @@ Panel {
   }
 
   function applyShortcut(toggleValue) {
+    if (applyingShortcut) return
     var nextToggle = String(toggleValue || "").trim()
-    if (shortcutProblem(nextToggle) !== "") {
+    if (nextToggle === "") {
+      shortcutApplyError = "Enter a shortcut."
       toggleShortcutField.forceActiveFocus()
       return
     }
@@ -110,27 +69,17 @@ Panel {
 
   function setFloatingWidgetEnabled(enabled) {
     persistSettings({ floatingWidget: enabled })
-    if (shown && wispr
-        && typeof wispr.setFloatingWidgetEnabled === "function")
-      wispr.setFloatingWidgetEnabled(enabled)
+    if (wisprState === "running") openFlowBar(enabled)
   }
 
-  function openRecordingShortcut() {
-    if (!root.bar) return
-    root.bar.run(root.setting(
-      "shortcutsCommand",
-      "wispr-flow 'wispr-flow://open/Settings/Shortcuts'"
-    ))
-    root.close()
+  function openFlow(path, closePanel) {
+    if (!bar) return
+    bar.run("wispr-flow 'wispr-flow://" + path + "'")
+    if (closePanel) close()
   }
 
-  function openDictionary() {
-    if (!root.bar) return
-    root.bar.run(root.setting(
-      "dictionaryCommand",
-      "wispr-flow 'wispr-flow://open/Dictionary'"
-    ))
-    root.close()
+  function openFlowBar(enabled) {
+    openFlow(enabled ? "flow-bar/show" : "flow-bar/hide", false)
   }
 
   onOpenedChanged: if (opened) {
@@ -138,6 +87,15 @@ Panel {
     shortcutApplyError = ""
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   }
+
+  onWisprStateChanged: if (wisprState === "running")
+    floatingWidgetTimer.restart()
+
+  Component.onCompleted: Qt.callLater(function() {
+    if (wispr && typeof wispr.configureBinding === "function")
+      wispr.configureBinding(toggleShortcut)
+    if (wisprState === "running") floatingWidgetTimer.restart()
+  })
 
   Connections {
     target: root.wispr
@@ -154,9 +112,9 @@ Panel {
     }
   }
 
-  visible: true
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  visible: shown
+  implicitWidth: shown ? button.implicitWidth : 0
+  implicitHeight: shown ? button.implicitHeight : 0
 
   onTransitioningChanged: {
     if (transitioning) pulse.restart()
@@ -175,7 +133,7 @@ Panel {
     useActiveColor: false
     active: root.opened
     slotSize: Style.bar.statusSlot
-    fontSize: Style.font.caption
+    fontSize: root.dotSize
     tooltipText: root.wispr ? root.wispr.tooltip : "Wispr Flow"
     onPressed: function(mouseButton) {
       if (mouseButton === Qt.RightButton && root.wispr)
@@ -215,8 +173,6 @@ Panel {
           PanelSectionHeader {
             id: keyBindingsHeader
             text: "Key Bindings"
-            foreground: root.foreground
-            fontFamily: root.fontFamily
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
           }
@@ -230,8 +186,6 @@ Panel {
             PanelSectionHeader {
               id: floatingWidgetLabel
               text: "Floating widget"
-              foreground: root.foreground
-              fontFamily: root.fontFamily
               anchors.verticalCenter: parent.verticalCenter
             }
 
@@ -244,7 +198,6 @@ Panel {
                 floatingWidgetLabel.font.pixelSize * 1.2)
               cursorPad: Style.space(3)
               checked: root.floatingWidgetEnabled
-              foreground: root.foreground
               onToggled: root.setFloatingWidgetEnabled(!checked)
 
               PanelToolTip {
@@ -252,126 +205,93 @@ Panel {
                 text: root.floatingWidgetEnabled
                   ? "Hide the horizontal Flow bar"
                   : "Show the movable Flow bar"
-                fontFamily: root.fontFamily
               }
             }
           }
         }
 
-        Text {
-          width: parent.width
+        Caption {
           text: "Start or stop Wispr Flow"
-          color: root.dim
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.caption
         }
 
         TextField {
           id: toggleShortcutField
           width: parent.width
           placeholderText: root.defaultToggleShortcut
-          foreground: root.foreground
-          font.family: root.fontFamily
           onTextChanged: root.shortcutApplyError = ""
-          onAccepted: if (root.shortcutProblem(text) === "")
-            root.applyShortcut(text)
+          onAccepted: root.applyShortcut(text)
           Keys.onEscapePressed: root.close()
         }
 
         Row {
           spacing: Style.space(6)
 
-          Button {
+          SmallButton {
             text: "Apply"
-            foreground: root.foreground
-            fontFamily: root.fontFamily
-            fontSize: Style.font.bodySmall
-            bordered: true
-            focusable: true
             enabled: !root.applyingShortcut
-              && root.shortcutProblem(toggleShortcutField.text) === ""
+              && toggleShortcutField.text.trim() !== ""
             onClicked: root.applyShortcut(toggleShortcutField.text)
           }
 
-          Button {
+          SmallButton {
             text: "Reset"
-            foreground: root.foreground
-            fontFamily: root.fontFamily
-            fontSize: Style.font.bodySmall
-            bordered: true
-            focusable: true
+            enabled: !root.applyingShortcut
             onClicked: root.resetShortcut()
           }
 
-          Button {
+          SmallButton {
             text: "?"
             tooltipText:
               "Use one main key, optionally with Ctrl, Alt, Shift, or Super."
               + "\nExamples: Ctrl+Shift+Insert, Super+F12, Alt+Space."
               + "\nA modifier alone, such as Ctrl, is not valid."
-            foreground: root.foreground
-            fontFamily: root.fontFamily
             fontSize: Style.font.caption
             horizontalPadding: Style.space(5)
-            bordered: true
-            focusable: true
           }
         }
 
         Text {
-          readonly property string problem: root.shortcutApplyError !== ""
-            ? root.shortcutApplyError
-            : root.shortcutProblem(toggleShortcutField.text)
-          visible: problem !== ""
+          visible: root.shortcutApplyError !== ""
           width: parent.width
-          text: problem
-          color: root.urgent
-          font.family: root.fontFamily
+          text: root.shortcutApplyError
+          color: Color.urgent
           font.pixelSize: Style.font.caption
           wrapMode: Text.WordWrap
         }
 
-        Text {
-          width: parent.width
+        Caption {
           text: "Toggle recording"
-          color: root.dim
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.caption
         }
 
-        Button {
+        SmallButton {
           width: parent.width
           text: "Ctrl+Insert · Change in Wispr Flow"
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          fontSize: Style.font.bodySmall
           leftAlign: true
-          bordered: true
-          focusable: true
-          onClicked: root.openRecordingShortcut()
+          onClicked: root.openFlow("open/Settings/Shortcuts", true)
         }
 
-        PanelSeparator { foreground: root.foreground }
+        PanelSeparator {}
 
         PanelSectionHeader {
           text: "Dictionary"
-          foreground: root.foreground
-          fontFamily: root.fontFamily
         }
 
-        Button {
+        SmallButton {
           width: parent.width
           text: "Open Wispr Flow dictionary"
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          fontSize: Style.font.bodySmall
           leftAlign: true
-          bordered: true
-          focusable: true
-          onClicked: root.openDictionary()
+          onClicked: root.openFlow("open/Dictionary", true)
         }
       }
     }
+  }
+
+  Timer {
+    id: floatingWidgetTimer
+    interval: 3500
+    repeat: false
+    onTriggered: if (root.wisprState === "running")
+      root.openFlowBar(root.floatingWidgetEnabled)
   }
 
   SequentialAnimation {

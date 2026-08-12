@@ -1,21 +1,16 @@
 #!/bin/bash
 set -euo pipefail
 
-readonly DEFAULT_TOGGLE_SHORTCUT="CTRL + SHIFT + Insert"
-readonly TOGGLE_DESCRIPTION="Wispr Flow plugin: toggle app"
-readonly TOGGLE_ACTION="ilyazar.wispr-flow:toggle-app"
-readonly STATE_NAME="__ilyazar_wispr_flow_bindings"
+readonly DESCRIPTION="Wispr Flow plugin: toggle app"
+readonly ACTION="ilyazar.wispr-flow:toggle-app"
+readonly STATE="__ilyazar_wispr_flow_bindings"
 
 hyprctl_bin="${WISPR_FLOW_HYPRCTL_BIN:-hyprctl}"
 jq_bin="${WISPR_FLOW_JQ_BIN:-jq}"
 
 usage() {
-  printf '%s\n' \
-    "Usage:" \
-    "  ${0##*/} apply <toggle-shortcut>" \
-    "  ${0##*/} reset" \
-    "  ${0##*/} remove" \
-    "  ${0##*/} normalize <shortcut>"
+  printf 'Usage: %s apply <shortcut> <owner>\n       %s remove <owner>\n' \
+    "${0##*/}" "${0##*/}"
 }
 
 fail() {
@@ -32,9 +27,8 @@ trim() {
 
 canonical_key() {
   local key="$1"
-  local lower="${key,,}"
 
-  case "$lower" in
+  case "${key,,}" in
     backspace) printf 'BackSpace' ;;
     capslock | caps_lock) printf 'Caps_Lock' ;;
     delete) printf 'Delete' ;;
@@ -57,86 +51,61 @@ canonical_key() {
     up) printf 'Up' ;;
     [a-z]) printf '%s' "${key^^}" ;;
     [0-9]) printf '%s' "$key" ;;
-    f[1-9] | f[12][0-9] | f3[0-5]) printf 'F%s' "${lower#f}" ;;
-    *)
-      fail "unsupported key '$key'"
-      ;;
+    f[1-9] | f[12][0-9] | f3[0-5]) printf 'F%s' "${key:1}" ;;
+    *) fail "unsupported key '$key'" ;;
   esac
 }
 
 normalize_shortcut() {
-  local raw="$1"
-  local token=""
-  local upper=""
-  local key=""
-  local -a parts=()
-  local -a normalized=()
-  local -A modifiers=()
+  local raw="$1" token="" modifier="" key=""
+  local -a tokens=() modifiers=() normalized=()
+  local -A seen=()
 
-  [[ -n "$(trim "$raw")" ]] || fail "shortcut cannot be empty"
-  [[ ${#raw} -le 128 ]] || fail "shortcut is too long"
+  raw="$(trim "$raw")"
+  [[ -n "$raw" ]] || fail "shortcut cannot be empty"
+  [[ "$raw" != +* && "$raw" != *+ ]] ||
+    fail "shortcut contains an empty key"
+  IFS='+' read -r -a tokens <<< "$raw"
 
-  IFS='+' read -r -a parts <<< "$raw"
-  ((${#parts[@]} <= 5)) || fail "shortcut has too many keys"
-
-  for token in "${parts[@]}"; do
+  for token in "${tokens[@]}"; do
     token="$(trim "$token")"
     [[ -n "$token" ]] || fail "shortcut contains an empty key"
-    upper="${token^^}"
 
-    case "$upper" in
-      SUPER | META | WIN)
-        [[ -z "${modifiers[SUPER]:-}" ]] || fail "SUPER is repeated"
-        modifiers[SUPER]=1
-        ;;
-      CTRL | CONTROL)
-        [[ -z "${modifiers[CTRL]:-}" ]] || fail "CTRL is repeated"
-        modifiers[CTRL]=1
-        ;;
-      ALT)
-        [[ -z "${modifiers[ALT]:-}" ]] || fail "ALT is repeated"
-        modifiers[ALT]=1
-        ;;
-      SHIFT)
-        [[ -z "${modifiers[SHIFT]:-}" ]] || fail "SHIFT is repeated"
-        modifiers[SHIFT]=1
-        ;;
+    case "${token^^}" in
+      SUPER | META | WIN) modifier="SUPER" ;;
+      CTRL | CONTROL) modifier="CTRL" ;;
+      ALT) modifier="ALT" ;;
+      SHIFT) modifier="SHIFT" ;;
       *)
         [[ -z "$key" ]] || fail "shortcut must contain exactly one main key"
         key="$(canonical_key "$token")"
+        continue
         ;;
     esac
+
+    [[ -z "${seen[$modifier]:-}" ]] || fail "$modifier is repeated"
+    seen[$modifier]=1
   done
 
   [[ -n "$key" ]] || fail "shortcut needs a main key"
-
-  [[ -z "${modifiers[SUPER]:-}" ]] || normalized+=("SUPER")
-  [[ -z "${modifiers[CTRL]:-}" ]] || normalized+=("CTRL")
-  [[ -z "${modifiers[ALT]:-}" ]] || normalized+=("ALT")
-  [[ -z "${modifiers[SHIFT]:-}" ]] || normalized+=("SHIFT")
-  normalized+=("$key")
-
+  for modifier in SUPER CTRL ALT SHIFT; do
+    [[ -z "${seen[$modifier]:-}" ]] || modifiers+=("$modifier")
+  done
+  normalized=("${modifiers[@]}" "$key")
   local joined="${normalized[0]}"
-  local part=""
-  for part in "${normalized[@]:1}"; do
-    joined+=" + $part"
+  for token in "${normalized[@]:1}"; do
+    joined+=" + $token"
   done
   printf '%s\n' "$joined"
 }
 
-shortcut_modmask() {
-  local shortcut="$1"
-  local mask=0
-
-  [[ "$shortcut" != *"SUPER"* ]] || ((mask += 64))
-  [[ "$shortcut" != *"CTRL"* ]] || ((mask += 4))
-  [[ "$shortcut" != *"ALT"* ]] || ((mask += 8))
-  [[ "$shortcut" != *"SHIFT"* ]] || ((mask += 1))
+modmask() {
+  local shortcut="$1" mask=0
+  [[ "$shortcut" != *SUPER* ]] || ((mask += 64))
+  [[ "$shortcut" != *CTRL* ]] || ((mask += 4))
+  [[ "$shortcut" != *ALT* ]] || ((mask += 8))
+  [[ "$shortcut" != *SHIFT* ]] || ((mask += 1))
   printf '%s\n' "$mask"
-}
-
-shortcut_key() {
-  printf '%s\n' "${1##* + }"
 }
 
 lua_quote() {
@@ -146,151 +115,102 @@ lua_quote() {
   printf '"%s"' "$value"
 }
 
-lock_bindings() {
-  local runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
-  local lock_file="$runtime_dir/wispr-flow-bindings-${UID}.lock"
-
-  exec 9>"$lock_file"
-  flock -w 3 9 || fail "another Wispr Flow binding update is running"
+validate_owner() {
+  [[ "$1" =~ ^[A-Za-z0-9._-]+$ ]] || fail "invalid owner token"
 }
 
-check_dependencies() {
-  command -v "$hyprctl_bin" >/dev/null 2>&1 || fail "hyprctl is required"
-  command -v "$jq_bin" >/dev/null 2>&1 || fail "jq is required"
-  command -v flock >/dev/null 2>&1 || fail "flock is required"
-}
+check_conflict() {
+  local shortcut="$1" bindings="" conflicts=""
 
-check_conflicts() {
-  local toggle_shortcut="$1"
-  local bindings_json=""
-  local conflicts=""
-
-  if ! bindings_json="$("$hyprctl_bin" binds -j 2>/dev/null)"; then
+  bindings="$("$hyprctl_bin" binds -j 2>/dev/null)" ||
     fail "cannot read Hyprland bindings"
-  fi
-
-  "$jq_bin" -e 'type == "array"' >/dev/null <<< "$bindings_json" ||
+  "$jq_bin" -e 'type == "array"' >/dev/null <<< "$bindings" ||
     fail "Hyprland returned invalid binding data"
 
   conflicts="$(
-    # jq variables are intentionally single-quoted from the shell.
+    # The jq program must remain literal shell text.
     # shellcheck disable=SC2016
     "$jq_bin" -r \
-      --arg toggle_key "$(shortcut_key "$toggle_shortcut")" \
-      --argjson toggle_mask "$(shortcut_modmask "$toggle_shortcut")" \
-      --arg toggle_description "$TOGGLE_DESCRIPTION" '
-        def owned:
-          .description == $toggle_description;
-        def matches($mask; $key):
-          (.submap // "") == "" and
-          .modmask == $mask and
-          ((.key // "") | ascii_downcase) == ($key | ascii_downcase);
+      --arg key "${shortcut##* + }" \
+      --argjson mask "$(modmask "$shortcut")" \
+      --arg description "$DESCRIPTION" '
         .[] |
         select(
-          matches($toggle_mask; $toggle_key) and
-          (owned | not)
+          (.submap // "") == "" and
+          .modmask == $mask and
+          ((.key // "") | ascii_downcase) == ($key | ascii_downcase) and
+          .description != $description
         ) |
         "\(.description // "unnamed binding") [\(.key)]"
-      ' <<< "$bindings_json"
+      ' <<< "$bindings"
   )"
-
   [[ -z "$conflicts" ]] ||
     fail "shortcut already belongs to: ${conflicts//$'\n'/, }"
 }
 
-apply_bindings() {
-  local toggle_shortcut=""
-  local lua_code=""
-  local result=""
+apply_binding() {
+  local shortcut owner="$2" lua result
+  validate_owner "$owner"
+  shortcut="$(normalize_shortcut "$1")"
+  check_conflict "$shortcut"
 
-  toggle_shortcut="$(normalize_shortcut "$1")"
-
-  check_dependencies
-  lock_bindings
-  check_conflicts "$toggle_shortcut"
-
-  lua_code="
-local state = rawget(_G, $(lua_quote "$STATE_NAME"))
-if type(state) ~= \"table\" then state = {} end
-
-local function prepare(old_handle, old_keys, new_keys, action, description)
-  if old_handle ~= nil and old_keys == new_keys and
-      old_handle:is_enabled() ~= nil then
-    return old_handle
+  lua="
+local state = rawget(_G, $(lua_quote "$STATE"))
+local keys = $(lua_quote "$shortcut")
+local owner = $(lua_quote "$owner")
+if type(state) == \"table\" and state.keys == keys and state.handle ~= nil and
+    state.handle:is_enabled() ~= nil then
+  state.handle:set_enabled(true)
+  state.owner = owner
+else
+  local handle = hl.bind(keys, hl.dsp.global($(lua_quote "$ACTION")), {
+    description = $(lua_quote "$DESCRIPTION")
+  })
+  if handle == nil then error(\"Wispr Flow could not create the binding\") end
+  if type(state) == \"table\" and state.handle ~= nil then
+    state.handle:set_enabled(false)
   end
-
-  return hl.bind(new_keys, hl.dsp.global(action), {
-    description = description
+  handle:set_enabled(true)
+  rawset(_G, $(lua_quote "$STATE"), {
+    handle = handle, keys = keys, owner = owner
   })
 end
-
-local toggle = prepare(
-  state.toggle,
-  state.toggle_keys,
-  $(lua_quote "$toggle_shortcut"),
-  $(lua_quote "$TOGGLE_ACTION"),
-  $(lua_quote "$TOGGLE_DESCRIPTION")
-)
-
-if toggle == nil then
-  error(\"Wispr Flow could not create the app binding\")
-end
-
-if state.toggle ~= nil and state.toggle ~= toggle then
-  state.toggle:set_enabled(false)
-end
-toggle:set_enabled(true)
-state.toggle = toggle
-state.toggle_keys = $(lua_quote "$toggle_shortcut")
-rawset(_G, $(lua_quote "$STATE_NAME"), state)
 "
-
-  if ! result="$("$hyprctl_bin" eval "$lua_code" 2>&1)"; then
-    fail "Hyprland rejected the Wispr Flow bindings: $result"
-  fi
+  result="$("$hyprctl_bin" eval "$lua" 2>&1)" ||
+    fail "Hyprland rejected the Wispr Flow binding: $result"
   [[ "$result" == "ok" ]] || fail "Hyprland binding update failed: $result"
-
-  printf '==> Wispr Flow app binding applied: %s\n' "$toggle_shortcut"
+  printf '==> Wispr Flow app binding applied: %s\n' "$shortcut"
 }
 
-remove_bindings() {
-  local lua_code=""
-  local result=""
-
-  command -v "$hyprctl_bin" >/dev/null 2>&1 || fail "hyprctl is required"
-  lock_bindings
-
-  lua_code="
-local state = rawget(_G, $(lua_quote "$STATE_NAME"))
-if type(state) == \"table\" then
-  if state.toggle ~= nil then state.toggle:set_enabled(false) end
+remove_binding() {
+  local owner="$1" lua result
+  validate_owner "$owner"
+  lua="
+local state = rawget(_G, $(lua_quote "$STATE"))
+if type(state) == \"table\" and state.owner == $(lua_quote "$owner") then
+  if state.handle ~= nil then
+    state.handle:set_enabled(false)
+  end
+  rawset(_G, $(lua_quote "$STATE"), nil)
 end
 "
-
-  if ! result="$("$hyprctl_bin" eval "$lua_code" 2>&1)"; then
+  result="$("$hyprctl_bin" eval "$lua" 2>&1)" ||
     fail "Hyprland rejected the binding removal: $result"
-  fi
   [[ "$result" == "ok" ]] || fail "Hyprland binding removal failed: $result"
-
   printf '==> Wispr Flow app binding disabled\n'
 }
 
 case "${1:-}" in
   apply)
-    (($# == 2)) || { usage >&2; exit 2; }
-    apply_bindings "$2"
-    ;;
-  reset)
-    (($# == 1)) || { usage >&2; exit 2; }
-    apply_bindings "$DEFAULT_TOGGLE_SHORTCUT"
+    (($# == 3)) || { usage >&2; exit 2; }
+    command -v "$hyprctl_bin" >/dev/null 2>&1 || fail "hyprctl is required"
+    command -v "$jq_bin" >/dev/null 2>&1 || fail "jq is required"
+    apply_binding "$2" "$3"
     ;;
   remove)
-    (($# == 1)) || { usage >&2; exit 2; }
-    remove_bindings
-    ;;
-  normalize)
     (($# == 2)) || { usage >&2; exit 2; }
-    normalize_shortcut "$2"
+    command -v "$hyprctl_bin" >/dev/null 2>&1 || fail "hyprctl is required"
+    remove_binding "$2"
     ;;
   -h | --help | help)
     usage
