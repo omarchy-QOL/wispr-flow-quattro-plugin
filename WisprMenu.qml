@@ -11,7 +11,6 @@ KeyboardPanel {
   property var submenuStack: []
   property int selectedIndex: -1
   property bool menuLevelSettling: false
-  property bool positionHelpVisible: false
   property bool trayPosition: false
 
   signal trayPositionRequested(bool moveToTray)
@@ -149,7 +148,6 @@ KeyboardPanel {
   }
 
   onOpenChanged: {
-    positionHelpVisible = false
     if (!open) return
     resetMenu()
     selectionTimer.restart()
@@ -221,8 +219,12 @@ KeyboardPanel {
               anchors.verticalCenter: parent.verticalCenter
               checked: root.trayPosition
               onToggled: root.trayPositionRequested(!checked)
-              onHovered: function(isHovered) {
-                root.positionHelpVisible = isHovered
+
+              PanelToolTip {
+                visible: trayPositionSwitch.containsMouse
+                text: root.trayPosition
+                  ? "Move the purple dot back beside the center clock"
+                  : "Move the purple dot beside the tray icons"
               }
             }
 
@@ -237,33 +239,6 @@ KeyboardPanel {
           }
 
         }
-
-        Rectangle {
-          visible: root.positionHelpVisible
-          width: parent.width
-          implicitHeight: positionHelp.implicitHeight + Style.space(10)
-          radius: Math.max(2, Style.cornerRadius)
-          color: Style.normalFillFor(root.foreground, Color.accent)
-
-          Text {
-            id: positionHelp
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: Style.space(8)
-            anchors.rightMargin: Style.space(8)
-            text: root.trayPosition
-              ? "Current: Tray. Switch left to move the purple dot"
-                + " back beside the center clock."
-              : "Current: Center. Switch right to move the purple dot"
-                + " beside the tray icons."
-            color: root.foreground
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.caption
-            wrapMode: Text.WordWrap
-          }
-        }
-
         PanelSeparator {}
       }
 
