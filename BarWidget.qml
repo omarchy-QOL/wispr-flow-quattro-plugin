@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Services.SystemTray
 import qs.Commons
 import qs.Ui
 
@@ -8,8 +9,12 @@ Panel {
 
   readonly property string defaultToggleShortcut: "Ctrl+Shift+Insert"
   readonly property int dotSize: 15
+  readonly property string defaultNativeTrayId:
+    "Wispr Flow_status_icon_1"
   readonly property var wispr: bar && bar.shell
     ? bar.shell.serviceFor(moduleName) : null
+  readonly property var nativeTrayItem: findNativeTrayItem()
+  readonly property bool trayPosition: widgetRegion() === "right"
   readonly property string wisprState: wispr ? wispr.state : "stopped"
   readonly property bool shown: wisprState !== "stopped"
   readonly property bool transitioning: wisprState === "starting"
@@ -20,6 +25,7 @@ Panel {
   readonly property bool floatingWidgetEnabled:
     setting("floatingWidget", true) !== false
   property bool applyingShortcut: false
+  property bool nativeMenuOpen: false
   property string pendingShortcut: ""
   property string shortcutApplyError: ""
 
@@ -45,6 +51,93 @@ Panel {
     if (root.bar && root.bar.shell
         && typeof root.bar.shell.updateEntryInline === "function")
       root.bar.shell.updateEntryInline(root.moduleName, entry)
+  }
+
+  function entryId(entry) {
+    if (typeof entry === "string") return entry
+    return entry && entry.id !== undefined ? String(entry.id) : ""
+  }
+
+  function findNativeTrayItem() {
+    var values = SystemTray.items.values
+    for (var i = 0; i < values.length; i++) {
+      var item = values[i]
+      var itemId = String(item.id || "")
+      if (itemId === defaultNativeTrayId
+          || itemId.indexOf("Wispr Flow_status_icon_") === 0)
+        return item
+    }
+    return null
+  }
+
+  function widgetRegion() {
+    var layout = bar ? bar.layoutConfig : null
+    var regions = ["left", "center", "right"]
+    for (var r = 0; layout && r < regions.length; r++) {
+      var entries = layout[regions[r]]
+      if (!Array.isArray(entries)) continue
+      for (var i = 0; i < entries.length; i++)
+        if (entryId(entries[i]) === moduleName) return regions[r]
+    }
+    return "center"
+  }
+
+  function traySettings() {
+    var result = { id: "omarchy.tray" }
+    var layout = bar ? bar.layoutConfig : null
+    var regions = ["left", "center", "right"]
+    for (var r = 0; layout && r < regions.length; r++) {
+      var entries = layout[regions[r]]
+      if (!Array.isArray(entries)) continue
+      for (var i = 0; i < entries.length; i++) {
+        if (entryId(entries[i]) !== "omarchy.tray") continue
+        if (typeof entries[i] === "object") {
+          for (var key in entries[i]) result[key] = entries[i][key]
+        }
+        return result
+      }
+    }
+    return result
+  }
+
+  function ensureNativeTrayHidden() {
+    if (!bar || !bar.shell
+        || typeof bar.shell.updateEntryInline !== "function") return
+    var entry = traySettings()
+    var pinned = entry.pinned instanceof Array ? entry.pinned.slice() : []
+    var hidden = entry.hidden instanceof Array ? entry.hidden.slice() : []
+    var ids = [defaultNativeTrayId]
+    if (nativeTrayItem) ids.push(String(nativeTrayItem.id || ""))
+
+    for (var n = 0; n < ids.length; n++) {
+      var itemId = ids[n]
+      if (itemId === "") continue
+      var pinnedIndex = pinned.indexOf(itemId)
+      if (pinnedIndex !== -1) pinned.splice(pinnedIndex, 1)
+      if (hidden.indexOf(itemId) === -1) hidden.push(itemId)
+    }
+
+    entry.pinned = pinned
+    entry.hidden = hidden
+    bar.shell.updateEntryInline("omarchy.tray", entry)
+  }
+
+  function openNativeMenu() {
+    if (!nativeTrayItem || !nativeTrayItem.menu) return
+    controller.hide()
+    nativeMenuOpen = true
+  }
+
+  function moveWidgetToTray(moveToTray) {
+    nativeMenuOpen = false
+    if (!bar) return
+    var target = moveToTray ? "omarchy.tray" : "omarchy.clock"
+    bar.run("omarchy bar move " + moduleName + " --after " + target)
+  }
+
+  function close() {
+    nativeMenuOpen = false
+    controller.hide()
   }
 
   function applyShortcut(toggleValue) {
@@ -86,6 +179,7 @@ Panel {
   }
 
   Component.onCompleted: Qt.callLater(function() {
+    ensureNativeTrayHidden()
     if (wispr && typeof wispr.configureBinding === "function")
       wispr.configureBinding(toggleShortcut)
     if (wispr && typeof wispr.setFloatingWidgetEnabled === "function")
@@ -107,6 +201,11 @@ Panel {
     }
   }
 
+  onNativeTrayItemChanged: {
+    ensureNativeTrayHidden()
+    if (!nativeTrayItem) nativeMenuOpen = false
+  }
+
   visible: shown
   implicitWidth: shown ? button.implicitWidth : 0
   implicitHeight: shown ? button.implicitHeight : 0
@@ -126,14 +225,29 @@ Panel {
     text: "●"
     foreground: "#a77bd8"
     useActiveColor: false
-    active: root.opened
+    active: root.opened || root.nativeMenuOpen
     slotSize: Style.bar.statusSlot
     fontSize: root.dotSize
     tooltipText: root.wispr ? root.wispr.tooltip : "Wispr Flow"
     onPressed: function(mouseButton) {
-      if (mouseButton === Qt.RightButton && root.wispr)
-        root.wispr.toggleApp()
-      else root.toggle()
+      if (mouseButton === Qt.RightButton) {
+        root.openNativeMenu()
+      } else {
+        root.nativeMenuOpen = false
+        root.toggle()
+      }
+    }
+  }
+
+  WisprMenu {
+    anchorItem: button
+    owner: root
+    bar: root.bar
+    open: root.nativeMenuOpen
+    trayItem: root.nativeTrayItem
+    trayPosition: root.trayPosition
+    onTrayPositionRequested: function(moveToTray) {
+      root.moveWidgetToTray(moveToTray)
     }
   }
 

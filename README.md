@@ -27,8 +27,22 @@ omarchy bar move ilyazar.wispr-flow --after omarchy.clock
 
 ## Use
 
-The purple circle appears while Wispr Flow is running. Right-click it to stop
-the app; use the configured shortcut to start it again.
+The purple circle appears while Wispr Flow is running. Left-click it for the
+plugin settings described below. Right-click it for Wispr Flow's live tray
+menu, including its app links, updater, transcript, microphone, language,
+meeting, support, and quit actions. Those entries still run inside Wispr Flow;
+the plugin does not duplicate their product logic.
+
+Use **Tray position** at the top of the right-click menu to move the purple
+control between the center beside the clock and the right-side tray area. The
+choice is stored in Omarchy's bar layout and survives shell reloads.
+
+The plugin hides Wispr Flow's native icon in Omarchy's tray to keep one visible
+control. That setting survives shell reloads and app restarts. If the plugin is
+disabled or removed, the purple control disappears while the native icon
+remains hidden. Open the Omarchy tray manager and choose **Show** for
+`Wispr Flow_status_icon_1` before disabling or removing the plugin if you want
+the native icon back.
 
 Use **Floating widget** at the top right to show or hide Wispr's recording bar.
 The bar stays horizontal and can be dragged between screen edges.

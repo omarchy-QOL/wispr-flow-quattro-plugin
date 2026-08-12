@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "ilyazar.wispr-flow",
   "name": "Wispr Flow",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": "ilyaZar",
   "license": "MIT",
-  "description": "Wispr Flow status, shortcut, and dictionary controls.",
+  "description": "Wispr Flow status and tray menu controls.",
   "kinds": [
     "service",
     "bar-widget"
