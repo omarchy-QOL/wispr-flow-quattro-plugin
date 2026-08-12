@@ -69,7 +69,8 @@ Panel {
 
   function setFloatingWidgetEnabled(enabled) {
     persistSettings({ floatingWidget: enabled })
-    if (wisprState === "running") openFlowBar(enabled)
+    if (wispr && typeof wispr.setFloatingWidgetEnabled === "function")
+      wispr.setFloatingWidgetEnabled(enabled)
   }
 
   function openFlow(path, closePanel) {
@@ -78,23 +79,17 @@ Panel {
     if (closePanel) close()
   }
 
-  function openFlowBar(enabled) {
-    openFlow(enabled ? "flow-bar/show" : "flow-bar/hide", false)
-  }
-
   onOpenedChanged: if (opened) {
     toggleShortcutField.text = toggleShortcut
     shortcutApplyError = ""
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   }
 
-  onWisprStateChanged: if (wisprState === "running")
-    floatingWidgetTimer.restart()
-
   Component.onCompleted: Qt.callLater(function() {
     if (wispr && typeof wispr.configureBinding === "function")
       wispr.configureBinding(toggleShortcut)
-    if (wisprState === "running") floatingWidgetTimer.restart()
+    if (wispr && typeof wispr.setFloatingWidgetEnabled === "function")
+      wispr.setFloatingWidgetEnabled(floatingWidgetEnabled)
   })
 
   Connections {
@@ -284,14 +279,6 @@ Panel {
         }
       }
     }
-  }
-
-  Timer {
-    id: floatingWidgetTimer
-    interval: 3500
-    repeat: false
-    onTriggered: if (root.wisprState === "running")
-      root.openFlowBar(root.floatingWidgetEnabled)
   }
 
   SequentialAnimation {

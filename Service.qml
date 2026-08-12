@@ -13,6 +13,7 @@ QtObject {
   property string bindingShortcut: ""
   property string activeShortcut: ""
   property bool bindingRequested: false
+  property bool floatingWidgetEnabled: true
 
   signal bindingFinished(string shortcut, bool success)
 
@@ -23,6 +24,7 @@ QtObject {
     : state === "stopping" ? "Wispr Flow is stopping"
     : state === "running" ? "Wispr Flow is running"
     : "Wispr Flow is stopped"
+  readonly property string statusError: "Wispr Flow status is unavailable."
   readonly property string controlScript: localPath(
     Qt.resolvedUrl("wispr_flow_control.sh"))
   readonly property string bindingScript: localPath(
@@ -41,10 +43,9 @@ QtObject {
     statusProcess.running = true
   }
 
-  function acceptStatus(value) {
-    var actual = String(value || "").trim()
-    if (["running", "stopped"].indexOf(actual) < 0) return
-
+  function acceptStatus(actual) {
+    if (controlError === statusError) controlError = ""
+    var becameRunning = actual === "running" && state !== "running"
     var waitingForStart = state === "starting" && actual === "stopped"
     var waitingForStop = state === "stopping" && actual === "running"
     if ((waitingForStart || waitingForStop)
@@ -54,6 +55,19 @@ QtObject {
 
     state = actual
     transitionDeadline = 0
+    if (becameRunning && !floatingWidgetEnabled) {
+      floatingWidgetTimer.interval = 3500
+      floatingWidgetTimer.restart()
+    }
+  }
+
+  function setFloatingWidgetEnabled(enabled) {
+    var changed = floatingWidgetEnabled !== enabled
+    floatingWidgetEnabled = enabled
+    if (state === "running" && changed) {
+      floatingWidgetTimer.interval = 100
+      floatingWidgetTimer.restart()
+    }
   }
 
   function toggleApp() {
@@ -102,13 +116,16 @@ QtObject {
   property Process statusProcess: Process {
     id: statusProcess
     command: ["bash", root.controlScript, "status"]
-    stdout: StdioCollector {
-      id: statusStdout
-      waitForEnd: true
-    }
     onExited: function(exitCode) {
-      if (exitCode === 0) root.acceptStatus(statusStdout.text)
-      statusTimer.restart()
+      if (exitCode === 0) root.acceptStatus("running")
+      else if (exitCode === 3) root.acceptStatus("stopped")
+      else {
+        root.controlError = root.statusError
+        if (root.transitioning && Date.now() >= root.transitionDeadline) {
+          root.state = root.state === "starting" ? "stopped" : "running"
+          root.transitionDeadline = 0
+        }
+      }
     }
   }
 
@@ -151,7 +168,8 @@ QtObject {
   property Timer statusTimer: Timer {
     id: statusTimer
     interval: root.transitioning ? 250 : 2000
-    repeat: false
+    running: true
+    repeat: true
     onTriggered: root.refreshStatus()
   }
 
@@ -163,6 +181,16 @@ QtObject {
       else if (root.activeShortcut !== "")
         root.configureBinding(root.activeShortcut)
     }
+  }
+
+  property Timer floatingWidgetTimer: Timer {
+    id: floatingWidgetTimer
+    onTriggered: if (root.state === "running") Quickshell.execDetached([
+      "wispr-flow",
+      root.floatingWidgetEnabled
+        ? "wispr-flow://flow-bar/show"
+        : "wispr-flow://flow-bar/hide"
+    ])
   }
 
   property Connections hyprlandConnection: Connections {
