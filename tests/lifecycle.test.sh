@@ -46,7 +46,24 @@ run_cleanup() {
     XDG_CONFIG_HOME="$TEMP_ROOT/home/.config" \
     PATH="$TEMP_ROOT/bin:$PATH" \
     WISPR_FLOW_TRAY_CLEANUP_DELAY=0 \
+    WISPR_FLOW_TRAY_CLEANUP_RETRIES=1 \
+    WISPR_FLOW_TRAY_CLEANUP_INTERVAL=0 \
     bash "$ROOT/wispr_flow_tray_cleanup.sh"
+}
+
+run_delayed_cleanup() {
+  HOME="$TEMP_ROOT/home" \
+    XDG_CONFIG_HOME="$TEMP_ROOT/home/.config" \
+    PATH="$TEMP_ROOT/bin:$PATH" \
+    WISPR_FLOW_TRAY_CLEANUP_DELAY=0 \
+    WISPR_FLOW_TRAY_CLEANUP_RETRIES=20 \
+    WISPR_FLOW_TRAY_CLEANUP_INTERVAL=0.02 \
+    bash "$ROOT/wispr_flow_tray_cleanup.sh" &
+  local cleanup_pid=$!
+
+  sleep 0.05
+  write_config false drawer
+  wait "$cleanup_pid"
 }
 
 write_config false drawer
@@ -71,6 +88,15 @@ jq -e '
   .bar.layout.right[0]
   | .hidden == ["Wispr Flow_status_icon_1"]
     and .wisprFlowManagedBucket == "drawer"
+' "$TEMP_ROOT/home/.config/omarchy/shell.json" >/dev/null
+
+write_config true drawer
+run_delayed_cleanup
+jq -e '
+  .bar.layout.right[0]
+  | .hidden == [] and .pinned == []
+    and (has("wisprFlowManagedId") | not)
+    and (has("wisprFlowManagedBucket") | not)
 ' "$TEMP_ROOT/home/.config/omarchy/shell.json" >/dev/null
 
 cat >"$TEMP_ROOT/bin/hyprctl" <<'SCRIPT'

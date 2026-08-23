@@ -9,12 +9,25 @@ sleep "${WISPR_FLOW_TRAY_CLEANUP_DELAY:-0.25}"
 [[ -s $TRAY_CONFIG_FILE ]] || exit 0
 
 # A bar move destroys one widget instance and creates another. Restore the
-# native item only after the plugin has actually left the layout.
-if jq -e --arg plugin "$PLUGIN_ID" '
-  def entry_id: if type == "object" then (.id // "") else . end;
-  [.bar.layout.left[]?, .bar.layout.center[]?, .bar.layout.right[]?]
-  | map(entry_id) | index($plugin) != null
-' "$TRAY_CONFIG_FILE" >/dev/null; then
+# native item only after the plugin has actually left the layout. Omarchy
+# persists that removal after destroying the widget, so allow the update to
+# settle instead of treating the first stale read as final.
+plugin_present() {
+  jq -e --arg plugin "$PLUGIN_ID" '
+    def entry_id: if type == "object" then (.id // "") else . end;
+    [.bar.layout.left[]?, .bar.layout.center[]?, .bar.layout.right[]?]
+    | map(entry_id) | index($plugin) != null
+  ' "$TRAY_CONFIG_FILE" >/dev/null
+}
+
+cleanup_retries="${WISPR_FLOW_TRAY_CLEANUP_RETRIES:-20}"
+cleanup_interval="${WISPR_FLOW_TRAY_CLEANUP_INTERVAL:-0.1}"
+for ((attempt = 0; attempt < cleanup_retries; attempt++)); do
+  plugin_present || break
+  sleep "$cleanup_interval"
+done
+
+if plugin_present; then
   exit 0
 fi
 
