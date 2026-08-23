@@ -4,6 +4,7 @@ set -euo pipefail
 readonly DESCRIPTION="Wispr Flow plugin: toggle app"
 readonly ACTION="ilyazar.wispr-flow:toggle-app"
 readonly STATE="__ilyazar_wispr_flow_bindings"
+readonly LOCK_FILE="${XDG_RUNTIME_DIR:-/tmp}/wispr-flow-bindings.lock"
 
 hyprctl_bin="${WISPR_FLOW_HYPRCTL_BIN:-hyprctl}"
 jq_bin="${WISPR_FLOW_JQ_BIN:-jq}"
@@ -158,23 +159,17 @@ apply_binding() {
 local state = rawget(_G, $(lua_quote "$STATE"))
 local keys = $(lua_quote "$shortcut")
 local owner = $(lua_quote "$owner")
-if type(state) == \"table\" and state.keys == keys and state.handle ~= nil and
-    state.handle:is_enabled() ~= nil then
-  state.handle:set_enabled(true)
-  state.owner = owner
-else
-  local handle = hl.bind(keys, hl.dsp.global($(lua_quote "$ACTION")), {
-    description = $(lua_quote "$DESCRIPTION")
-  })
-  if handle == nil then error(\"Wispr Flow could not create the binding\") end
-  if type(state) == \"table\" and state.handle ~= nil then
-    state.handle:set_enabled(false)
-  end
-  handle:set_enabled(true)
-  rawset(_G, $(lua_quote "$STATE"), {
-    handle = handle, keys = keys, owner = owner
-  })
+if type(state) == \"table\" and state.handle ~= nil then
+  state.handle:unbind()
 end
+hl.unbind(keys)
+local handle = hl.bind(keys, hl.dsp.global($(lua_quote "$ACTION")), {
+  description = $(lua_quote "$DESCRIPTION")
+})
+if handle == nil then error(\"Wispr Flow could not create the binding\") end
+rawset(_G, $(lua_quote "$STATE"), {
+  handle = handle, keys = keys, owner = owner
+})
 "
   result="$("$hyprctl_bin" eval "$lua" 2>&1)" ||
     fail "Hyprland rejected the Wispr Flow binding: $result"
@@ -189,7 +184,7 @@ remove_binding() {
 local state = rawget(_G, $(lua_quote "$STATE"))
 if type(state) == \"table\" and state.owner == $(lua_quote "$owner") then
   if state.handle ~= nil then
-    state.handle:set_enabled(false)
+    state.handle:unbind()
   end
   rawset(_G, $(lua_quote "$STATE"), nil)
 end
@@ -205,11 +200,17 @@ case "${1:-}" in
     (($# == 3)) || { usage >&2; exit 2; }
     command -v "$hyprctl_bin" >/dev/null 2>&1 || fail "hyprctl is required"
     command -v "$jq_bin" >/dev/null 2>&1 || fail "jq is required"
+    command -v flock >/dev/null 2>&1 || fail "flock is required"
+    exec 9>"$LOCK_FILE"
+    flock 9
     apply_binding "$2" "$3"
     ;;
   remove)
     (($# == 2)) || { usage >&2; exit 2; }
     command -v "$hyprctl_bin" >/dev/null 2>&1 || fail "hyprctl is required"
+    command -v flock >/dev/null 2>&1 || fail "flock is required"
+    exec 9>"$LOCK_FILE"
+    flock 9
     remove_binding "$2"
     ;;
   -h | --help | help)

@@ -18,6 +18,18 @@ wispr-flow --install-udev-rules
 wispr-flow --doctor
 ```
 
+When running these steps over SSH, import the active desktop session before
+`wispr-flow --doctor` and the `omarchy` commands:
+
+```bash
+for name in OMARCHY_PATH HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY DISPLAY \
+  XDG_CURRENT_DESKTOP XDG_SESSION_TYPE; do
+  value="$(systemctl --user show-environment | sed -n "s/^${name}=//p")"
+  export "$name=$value"
+done
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+```
+
 Then install the plugin. Enabling it places the purple control in the bar and
 registers `Ctrl+Shift+Insert`:
 
