@@ -3,10 +3,10 @@
 set -euo pipefail
 
 readonly PLUGIN_ID="ilyazar.wispr-flow"
-readonly CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json"
+readonly TRAY_CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json"
 
 sleep "${WISPR_FLOW_TRAY_CLEANUP_DELAY:-0.25}"
-[[ -s $CONFIG_FILE ]] || exit 0
+[[ -s $TRAY_CONFIG_FILE ]] || exit 0
 
 # A bar move destroys one widget instance and creates another. Restore the
 # native item only after the plugin has actually left the layout.
@@ -14,7 +14,7 @@ if jq -e --arg plugin "$PLUGIN_ID" '
   def entry_id: if type == "object" then (.id // "") else . end;
   [.bar.layout.left[]?, .bar.layout.center[]?, .bar.layout.right[]?]
   | map(entry_id) | index($plugin) != null
-' "$CONFIG_FILE" >/dev/null; then
+' "$TRAY_CONFIG_FILE" >/dev/null; then
   exit 0
 fi
 

@@ -9,6 +9,7 @@ trap 'rm -rf "$TEMP_ROOT"' EXIT
 mkdir -p "$TEMP_ROOT/bin" "$TEMP_ROOT/home/.config/omarchy"
 
 cat >"$TEMP_ROOT/bin/omarchy-shell-config" <<'SCRIPT'
+CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json"
 NORMALIZE='.'
 commit() {
   local program="$1" temporary
