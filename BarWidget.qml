@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Services.SystemTray
 import qs.Commons
 import qs.Ui
@@ -11,6 +12,9 @@ Panel {
   readonly property int dotSize: 15
   readonly property string defaultNativeTrayId:
     "Wispr Flow_status_icon_1"
+  readonly property string trayCleanupScript:
+    decodeURIComponent(String(Qt.resolvedUrl(
+      "wispr_flow_tray_cleanup.sh")).replace("file://", ""))
   readonly property var wispr: bar && bar.shell
     ? bar.shell.serviceFor(moduleName) : null
   readonly property var nativeTrayItem: findNativeTrayItem()
@@ -30,10 +34,6 @@ Panel {
   property bool nativeMenuOpen: false
   property string pendingShortcut: ""
   property string shortcutApplyError: ""
-  property string managedTrayId: ""
-  property int managedHiddenIndex: -1
-  property int managedPinnedIndex: -1
-  property bool managedTrayChanged: false
 
   component Caption: Text {
     width: parent.width
@@ -108,70 +108,51 @@ Panel {
     return result
   }
 
+  function restoreManagedTrayEntry(entry) {
+    var itemId = String(entry.wisprFlowManagedId || "")
+    if (itemId === "") return
+    var bucket = String(entry.wisprFlowManagedBucket || "drawer")
+    var pinned = entry.pinned instanceof Array ? entry.pinned.slice() : []
+    var hidden = entry.hidden instanceof Array ? entry.hidden.slice() : []
+    pinned = pinned.filter(function(value) { return value !== itemId })
+    hidden = hidden.filter(function(value) { return value !== itemId })
+    if (bucket === "pinned") pinned.push(itemId)
+    if (bucket === "hidden") hidden.push(itemId)
+    entry.pinned = pinned
+    entry.hidden = hidden
+    delete entry.wisprFlowManagedId
+    delete entry.wisprFlowManagedBucket
+  }
+
   function ensureNativeTrayHidden() {
     if (!nativeTrayItem || !bar || !bar.shell
         || typeof bar.shell.updateEntryInline !== "function") return
     var itemId = String(nativeTrayItem.id || "")
     if (itemId === "") return
-    if (managedTrayId !== "" && managedTrayId !== itemId)
-      restoreNativeTrayVisibility()
-
     var entry = traySettings()
+    var before = JSON.stringify(entry)
     var pinned = entry.pinned instanceof Array ? entry.pinned.slice() : []
     var hidden = entry.hidden instanceof Array ? entry.hidden.slice() : []
-    if (managedTrayId === "") {
-      managedTrayId = itemId
-      managedHiddenIndex = hidden.indexOf(itemId)
-      managedPinnedIndex = pinned.indexOf(itemId)
+    var managedId = String(entry.wisprFlowManagedId || "")
+    if (managedId !== "" && managedId !== itemId) {
+      restoreManagedTrayEntry(entry)
+      pinned = entry.pinned.slice()
+      hidden = entry.hidden.slice()
+      managedId = ""
     }
-
-    var changed = false
+    if (managedId === "") {
+      entry.wisprFlowManagedId = itemId
+      entry.wisprFlowManagedBucket = hidden.indexOf(itemId) !== -1
+        ? "hidden" : pinned.indexOf(itemId) !== -1 ? "pinned" : "drawer"
+    }
     var pinnedIndex = pinned.indexOf(itemId)
-    if (pinnedIndex !== -1) {
-      pinned.splice(pinnedIndex, 1)
-      changed = true
-    }
-    if (hidden.indexOf(itemId) === -1) {
-      hidden.push(itemId)
-      changed = true
-    }
-    if (!changed) return
-    managedTrayChanged = true
+    if (pinnedIndex !== -1) pinned.splice(pinnedIndex, 1)
+    if (hidden.indexOf(itemId) === -1) hidden.push(itemId)
 
     entry.pinned = pinned
     entry.hidden = hidden
-    bar.shell.updateEntryInline("omarchy.tray", entry)
-  }
-
-  function restoreNativeTrayVisibility() {
-    if (managedTrayId === "" || !bar || !bar.shell
-        || typeof bar.shell.updateEntryInline !== "function") return
-    var itemId = managedTrayId
-    if (!managedTrayChanged) {
-      managedTrayId = ""
-      managedHiddenIndex = -1
-      managedPinnedIndex = -1
-      return
-    }
-    var entry = traySettings()
-    var pinned = entry.pinned instanceof Array ? entry.pinned.slice() : []
-    var hidden = entry.hidden instanceof Array ? entry.hidden.slice() : []
-    var index = hidden.indexOf(itemId)
-    if (index !== -1) hidden.splice(index, 1)
-    index = pinned.indexOf(itemId)
-    if (index !== -1) pinned.splice(index, 1)
-    if (managedHiddenIndex !== -1)
-      hidden.splice(Math.min(managedHiddenIndex, hidden.length), 0, itemId)
-    if (managedPinnedIndex !== -1)
-      pinned.splice(Math.min(managedPinnedIndex, pinned.length), 0, itemId)
-
-    entry.pinned = pinned
-    entry.hidden = hidden
-    bar.shell.updateEntryInline("omarchy.tray", entry)
-    managedTrayId = ""
-    managedHiddenIndex = -1
-    managedPinnedIndex = -1
-    managedTrayChanged = false
+    if (JSON.stringify(entry) !== before)
+      bar.shell.updateEntryInline("omarchy.tray", entry)
   }
 
   function openNativeMenu() {
@@ -237,7 +218,9 @@ Panel {
     if (wispr && typeof wispr.setMicrophoneMode === "function")
       wispr.setMicrophoneMode(microphoneMode)
   })
-  Component.onDestruction: restoreNativeTrayVisibility()
+  Component.onDestruction: Quickshell.execDetached([
+    "bash", trayCleanupScript
+  ])
 
   Connections {
     target: root.wispr
