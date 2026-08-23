@@ -26,10 +26,7 @@ case "${1:-}" in
       printf 'uwsm-app is required to start Wispr Flow.\n' >&2
       exit 127
     }
-    exec uwsm-app -t service -- env \
-      WISPR_FLOW_KEYBINDING_LAUNCH=1 \
-      WISPR_FLOW_COMPACT_STATUS=1 \
-      wispr-flow
+    exec uwsm-app -t service -- wispr-flow
     ;;
   stop)
     mapfile -t pids < <(wispr_pids)
