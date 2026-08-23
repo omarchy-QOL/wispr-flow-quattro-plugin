@@ -160,7 +160,7 @@ local state = rawget(_G, $(lua_quote "$STATE"))
 local keys = $(lua_quote "$shortcut")
 local owner = $(lua_quote "$owner")
 if type(state) == \"table\" and state.handle ~= nil then
-  state.handle:remove()
+  state.handle:unbind()
 end
 hl.unbind(keys)
 local handle = hl.bind(keys, hl.dsp.global($(lua_quote "$ACTION")), {
@@ -184,7 +184,7 @@ remove_binding() {
 local state = rawget(_G, $(lua_quote "$STATE"))
 if type(state) == \"table\" and state.owner == $(lua_quote "$owner") then
   if state.handle ~= nil then
-    state.handle:remove()
+    state.handle:unbind()
   end
   rawset(_G, $(lua_quote "$STATE"), nil)
 end

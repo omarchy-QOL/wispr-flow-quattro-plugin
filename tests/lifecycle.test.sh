@@ -93,7 +93,7 @@ WISPR_FLOW_TEST_LUA="$TEMP_ROOT/lua" \
   >/dev/null
 
 rg -Fq 'hl.unbind(keys)' "$TEMP_ROOT/lua"
-rg -Fq 'state.handle:remove()' "$TEMP_ROOT/lua"
+rg -Fq 'state.handle:unbind()' "$TEMP_ROOT/lua"
 if rg -Fq 'set_enabled' "$TEMP_ROOT/lua"; then
   printf 'legacy keybinding disable path remains\n' >&2
   exit 1
