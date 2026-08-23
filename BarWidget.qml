@@ -30,6 +30,10 @@ Panel {
   property bool nativeMenuOpen: false
   property string pendingShortcut: ""
   property string shortcutApplyError: ""
+  property string managedTrayId: ""
+  property int managedHiddenIndex: -1
+  property int managedPinnedIndex: -1
+  property bool managedTrayChanged: false
 
   component Caption: Text {
     width: parent.width
@@ -105,25 +109,69 @@ Panel {
   }
 
   function ensureNativeTrayHidden() {
-    if (!bar || !bar.shell
+    if (!nativeTrayItem || !bar || !bar.shell
         || typeof bar.shell.updateEntryInline !== "function") return
+    var itemId = String(nativeTrayItem.id || "")
+    if (itemId === "") return
+    if (managedTrayId !== "" && managedTrayId !== itemId)
+      restoreNativeTrayVisibility()
+
     var entry = traySettings()
     var pinned = entry.pinned instanceof Array ? entry.pinned.slice() : []
     var hidden = entry.hidden instanceof Array ? entry.hidden.slice() : []
-    var ids = [defaultNativeTrayId]
-    if (nativeTrayItem) ids.push(String(nativeTrayItem.id || ""))
-
-    for (var n = 0; n < ids.length; n++) {
-      var itemId = ids[n]
-      if (itemId === "") continue
-      var pinnedIndex = pinned.indexOf(itemId)
-      if (pinnedIndex !== -1) pinned.splice(pinnedIndex, 1)
-      if (hidden.indexOf(itemId) === -1) hidden.push(itemId)
+    if (managedTrayId === "") {
+      managedTrayId = itemId
+      managedHiddenIndex = hidden.indexOf(itemId)
+      managedPinnedIndex = pinned.indexOf(itemId)
     }
+
+    var changed = false
+    var pinnedIndex = pinned.indexOf(itemId)
+    if (pinnedIndex !== -1) {
+      pinned.splice(pinnedIndex, 1)
+      changed = true
+    }
+    if (hidden.indexOf(itemId) === -1) {
+      hidden.push(itemId)
+      changed = true
+    }
+    if (!changed) return
+    managedTrayChanged = true
 
     entry.pinned = pinned
     entry.hidden = hidden
     bar.shell.updateEntryInline("omarchy.tray", entry)
+  }
+
+  function restoreNativeTrayVisibility() {
+    if (managedTrayId === "" || !bar || !bar.shell
+        || typeof bar.shell.updateEntryInline !== "function") return
+    var itemId = managedTrayId
+    if (!managedTrayChanged) {
+      managedTrayId = ""
+      managedHiddenIndex = -1
+      managedPinnedIndex = -1
+      return
+    }
+    var entry = traySettings()
+    var pinned = entry.pinned instanceof Array ? entry.pinned.slice() : []
+    var hidden = entry.hidden instanceof Array ? entry.hidden.slice() : []
+    var index = hidden.indexOf(itemId)
+    if (index !== -1) hidden.splice(index, 1)
+    index = pinned.indexOf(itemId)
+    if (index !== -1) pinned.splice(index, 1)
+    if (managedHiddenIndex !== -1)
+      hidden.splice(Math.min(managedHiddenIndex, hidden.length), 0, itemId)
+    if (managedPinnedIndex !== -1)
+      pinned.splice(Math.min(managedPinnedIndex, pinned.length), 0, itemId)
+
+    entry.pinned = pinned
+    entry.hidden = hidden
+    bar.shell.updateEntryInline("omarchy.tray", entry)
+    managedTrayId = ""
+    managedHiddenIndex = -1
+    managedPinnedIndex = -1
+    managedTrayChanged = false
   }
 
   function openNativeMenu() {
@@ -189,6 +237,7 @@ Panel {
     if (wispr && typeof wispr.setMicrophoneMode === "function")
       wispr.setMicrophoneMode(microphoneMode)
   })
+  Component.onDestruction: restoreNativeTrayVisibility()
 
   Connections {
     target: root.wispr

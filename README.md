@@ -18,14 +18,20 @@ wispr-flow --install-udev-rules
 wispr-flow --doctor
 ```
 
-Then install the plugin and place it after the clock:
+Then install the plugin. Enabling it places the purple control in the bar and
+registers `Ctrl+Shift+Insert`:
 
 ```bash
-omarchy plugin add <repository-url> --enable
+omarchy plugin add \
+  https://github.com/wispr-flow-omarchy/wispr-flow-quattro-plugin.git \
+  --enable
 omarchy bar move ilyazar.wispr-flow --after omarchy.clock
 ```
 
 ## Use
+
+Wispr Flow Omarchy starts without opening its large Hub window. Use **Open
+Wispr Flow** in the right-click menu when you want that window.
 
 The purple circle appears while Wispr Flow is running. Left-click it for the
 plugin settings described below. Right-click it for Wispr Flow's live tray
@@ -37,12 +43,10 @@ Use **Tray position** at the top of the right-click menu to move the purple
 control between the center beside the clock and the right-side tray area. The
 choice is stored in Omarchy's bar layout and survives shell reloads.
 
-The plugin hides Wispr Flow's native icon in Omarchy's tray to keep one visible
-control. That setting survives shell reloads and app restarts. If the plugin is
-disabled or removed, the purple control disappears while the native icon
-remains hidden. Open the Omarchy tray manager and choose **Show** for
-`Wispr Flow_status_icon_1` before disabling or removing the plugin if you want
-the native icon back.
+The plugin hides Wispr Flow's native icon while active so only one control is
+visible. It keeps the native StatusNotifierItem alive as the source of the
+dynamic right-click menu. Disabling or removing the plugin restores the native
+icon.
 
 Use the **Flow widget** / **Microphone** switch at the top right of the
 left-click panel to choose the dictation display. **Flow widget** shows Wispr's
