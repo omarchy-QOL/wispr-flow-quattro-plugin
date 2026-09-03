@@ -8,7 +8,7 @@ This plugin requires [Wispr Flow Omarchy][wispr-flow] and does not install it.
 Install the app from our organization first:
 
 ```bash
-git clone https://github.com/wispr-flow-omarchy/wispr-flow-omarchy.git
+git clone https://github.com/omarchy-QOL/wispr-flow-omarchy.git
 cd wispr-flow-omarchy
 ./build.sh --build appimage --clean no
 appimage="$(find build-linux/appimage -maxdepth 1 \
@@ -35,7 +35,7 @@ registers `Ctrl+Shift+Insert`:
 
 ```bash
 omarchy plugin add \
-  https://github.com/wispr-flow-omarchy/wispr-flow-quattro-plugin.git \
+  https://github.com/omarchy-QOL/wispr-flow-quattro-plugin.git \
   --enable
 omarchy bar move ilyazar.wispr-flow --after omarchy.clock
 ```
@@ -83,4 +83,4 @@ omarchy plugin remove ilyazar.wispr-flow
 
 The plugin is MIT licensed. Wispr Flow itself remains proprietary.
 
-[wispr-flow]: https://github.com/wispr-flow-omarchy/wispr-flow-omarchy
+[wispr-flow]: https://github.com/omarchy-QOL/wispr-flow-omarchy
