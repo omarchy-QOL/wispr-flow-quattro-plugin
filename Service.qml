@@ -178,6 +178,11 @@ QtObject {
         root.controlError = String(controlStderr.text || "").trim()
           || "Wispr Flow could not be controlled."
         console.warn(root.controlError)
+        // The widget hides while stopped, so a failed start is otherwise
+        // invisible, e.g. when Wispr Flow is not installed.
+        Quickshell.execDetached([
+          "notify-send", "-a", "Wispr Flow", "Wispr Flow", root.controlError
+        ])
       }
       root.refreshStatus()
     }

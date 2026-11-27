@@ -137,4 +137,12 @@ if rg -Fq 'set_enabled' "$TEMP_ROOT/lua"; then
   exit 1
 fi
 
-printf 'ok - tray and keybinding lifecycles\n'
+# Starting without Wispr Flow must fail loudly, not silently.
+if output="$(PATH=/usr/bin:/bin bash "$ROOT/wispr_flow_control.sh" start \
+  2>&1)"; then
+  printf 'start succeeded without wispr-flow\n' >&2
+  exit 1
+fi
+[[ $output == *"not installed"* ]]
+
+printf 'ok - tray, keybinding, and control lifecycles\n'

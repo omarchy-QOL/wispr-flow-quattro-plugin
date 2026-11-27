@@ -31,7 +31,7 @@ case "${1:-}" in
     ;;
   start)
     command -v wispr-flow >/dev/null 2>&1 || {
-      printf 'Wispr Flow Omarchy is not installed.\n' >&2
+      printf 'Wispr Flow Omarchy is not installed: no wispr-flow on PATH.\n' >&2
       exit 127
     }
     [[ -z "$(wispr_pids)" ]] || exit 0
