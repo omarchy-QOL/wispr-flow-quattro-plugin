@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
@@ -49,8 +51,8 @@ QtObject {
   }
 
   function refreshStatus() {
-    if (statusProcess.running) return
-    statusProcess.running = true
+    if (root.statusProcess.running) return
+    root.statusProcess.running = true
   }
 
   function acceptDictationState(value) {
@@ -78,8 +80,8 @@ QtObject {
     transitionVisibleUntil = 0
     transitionTargetSeen = false
     if (becameRunning && microphoneMode) {
-      displayModeTimer.interval = 3500
-      displayModeTimer.restart()
+      root.displayModeTimer.interval = 3500
+      root.displayModeTimer.restart()
     }
   }
 
@@ -87,28 +89,28 @@ QtObject {
     var changed = microphoneMode !== enabled
     microphoneMode = enabled
     if (state === "running" && changed) {
-      displayModeTimer.interval = 100
-      displayModeTimer.restart()
+      root.displayModeTimer.interval = 100
+      root.displayModeTimer.restart()
     }
   }
 
   function toggleApp() {
-    if (transitioning || controlProcess.running) return
+    if (transitioning || root.controlProcess.running) return
     var action = state === "running" ? "stop" : "start"
     state = action === "start" ? "starting" : "stopping"
     transitionDeadline = Date.now() + 30000
     transitionVisibleUntil = Date.now() + minimumTransitionMs
     transitionTargetSeen = false
     controlError = ""
-    controlProcess.command = ["bash", controlScript, action]
-    controlProcess.running = true
-    statusTimer.restart()
+    root.controlProcess.command = ["bash", controlScript, action]
+    root.controlProcess.running = true
+    root.statusTimer.restart()
   }
 
   function setBinding(shortcut, requested) {
     var value = String(shortcut || "").trim()
     if (value === "") return
-    if (bindingProcess.running) {
+    if (root.bindingProcess.running) {
       bindingError = "Another shortcut update is still running."
       if (requested) bindingFinished(value, false)
       return
@@ -116,10 +118,10 @@ QtObject {
     bindingShortcut = value
     bindingRequested = requested
     bindingError = ""
-    bindingProcess.command = [
+    root.bindingProcess.command = [
       "bash", bindingScript, "apply", value, bindingOwner
     ]
-    bindingProcess.running = true
+    root.bindingProcess.running = true
   }
 
   function applyBinding(shortcut) {
@@ -138,7 +140,6 @@ QtObject {
   }
 
   property Process statusProcess: Process {
-    id: statusProcess
     command: ["bash", root.controlScript, "status"]
     onExited: function(exitCode) {
       if (exitCode === 0) root.acceptStatus("running")
@@ -165,7 +166,6 @@ QtObject {
   }
 
   property Process controlProcess: Process {
-    id: controlProcess
     stderr: StdioCollector {
       id: controlStderr
       waitForEnd: true
@@ -189,7 +189,6 @@ QtObject {
   }
 
   property Process bindingProcess: Process {
-    id: bindingProcess
     stderr: StdioCollector {
       id: bindingStderr
       waitForEnd: true
@@ -208,7 +207,6 @@ QtObject {
   }
 
   property Timer statusTimer: Timer {
-    id: statusTimer
     interval: root.transitioning ? 250 : 2000
     running: true
     repeat: true
@@ -216,17 +214,15 @@ QtObject {
   }
 
   property Timer rebindTimer: Timer {
-    id: rebindTimer
     interval: 250
     onTriggered: {
-      if (bindingProcess.running) restart()
+      if (root.bindingProcess.running) restart()
       else if (root.activeShortcut !== "")
         root.configureBinding(root.activeShortcut)
     }
   }
 
   property Timer displayModeTimer: Timer {
-    id: displayModeTimer
     onTriggered: if (root.state === "running") Quickshell.execDetached([
       "wispr-flow",
       root.microphoneMode
@@ -240,7 +236,7 @@ QtObject {
     function onRawEvent(event) {
       if (event && String(event.name || "") === "configreloaded"
           && root.activeShortcut !== "")
-        rebindTimer.restart()
+        root.rebindTimer.restart()
     }
   }
 
