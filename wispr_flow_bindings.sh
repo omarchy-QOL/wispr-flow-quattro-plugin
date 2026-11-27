@@ -4,7 +4,9 @@ set -euo pipefail
 readonly DESCRIPTION="Wispr Flow plugin: toggle app"
 readonly ACTION="ilyazar.wispr-flow:toggle-app"
 readonly STATE="__ilyazar_wispr_flow_bindings"
-readonly LOCK_FILE="${XDG_RUNTIME_DIR:-/tmp}/wispr-flow-bindings.lock"
+# Lock on this script itself: it ships with the checkout, so removing the
+# plugin leaves no lock file behind in the runtime directory.
+readonly LOCK_FILE="${BASH_SOURCE[0]}"
 
 hyprctl_bin="${WISPR_FLOW_HYPRCTL_BIN:-hyprctl}"
 jq_bin="${WISPR_FLOW_JQ_BIN:-jq}"
@@ -201,7 +203,7 @@ case "${1:-}" in
     command -v "$hyprctl_bin" >/dev/null 2>&1 || fail "hyprctl is required"
     command -v "$jq_bin" >/dev/null 2>&1 || fail "jq is required"
     command -v flock >/dev/null 2>&1 || fail "flock is required"
-    exec 9>"$LOCK_FILE"
+    exec 9<"$LOCK_FILE"
     flock 9
     apply_binding "$2" "$3"
     ;;
@@ -209,7 +211,7 @@ case "${1:-}" in
     (($# == 2)) || { usage >&2; exit 2; }
     command -v "$hyprctl_bin" >/dev/null 2>&1 || fail "hyprctl is required"
     command -v flock >/dev/null 2>&1 || fail "flock is required"
-    exec 9>"$LOCK_FILE"
+    exec 9<"$LOCK_FILE"
     flock 9
     remove_binding "$2"
     ;;

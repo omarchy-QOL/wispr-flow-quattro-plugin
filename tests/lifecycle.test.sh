@@ -164,6 +164,10 @@ WISPR_FLOW_TEST_LUA="$TEMP_ROOT/lua" \
   >/dev/null
 
 rg -Fq 'hl.unbind(keys)' "$TEMP_ROOT/lua"
+if compgen -G "$TEMP_ROOT/*.lock" >/dev/null; then
+  printf 'bindings left a lock file in the runtime directory\n' >&2
+  exit 1
+fi
 rg -Fq 'state.handle:unbind()' "$TEMP_ROOT/lua"
 if rg -Fq 'set_enabled' "$TEMP_ROOT/lua"; then
   printf 'legacy keybinding disable path remains\n' >&2

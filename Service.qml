@@ -241,7 +241,11 @@ QtObject {
   }
 
   Component.onCompleted: refreshStatus()
-  Component.onDestruction: Quickshell.execDetached([
-    "bash", bindingScript, "remove", bindingOwner
-  ])
+  Component.onDestruction: {
+    Quickshell.execDetached(["bash", bindingScript, "remove", bindingOwner])
+    // Hand the flow bar back; otherwise removing the plugin in microphone
+    // mode leaves Wispr's recording bar hidden.
+    if (microphoneMode && state === "running")
+      Quickshell.execDetached(["wispr-flow", "wispr-flow://flow-bar/show"])
+  }
 }
