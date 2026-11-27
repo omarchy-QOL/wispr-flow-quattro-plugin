@@ -12,8 +12,7 @@ hyprctl_bin="${WISPR_FLOW_HYPRCTL_BIN:-hyprctl}"
 jq_bin="${WISPR_FLOW_JQ_BIN:-jq}"
 
 usage() {
-  printf 'Usage: %s apply <shortcut> <owner>\n       %s remove <owner>\n' \
-    "${0##*/}" "${0##*/}"
+  printf 'Usage: %s apply <shortcut> <owner>\n' "${0##*/}"
 }
 
 fail() {
@@ -179,24 +178,6 @@ rawset(_G, $(lua_quote "$STATE"), {
   printf '==> Wispr Flow app binding applied: %s\n' "$shortcut"
 }
 
-remove_binding() {
-  local owner="$1" lua result
-  validate_owner "$owner"
-  lua="
-local state = rawget(_G, $(lua_quote "$STATE"))
-if type(state) == \"table\" and state.owner == $(lua_quote "$owner") then
-  if state.handle ~= nil then
-    state.handle:unbind()
-  end
-  rawset(_G, $(lua_quote "$STATE"), nil)
-end
-"
-  result="$("$hyprctl_bin" eval "$lua" 2>&1)" ||
-    fail "Hyprland rejected the binding removal: $result"
-  [[ "$result" == "ok" ]] || fail "Hyprland binding removal failed: $result"
-  printf '==> Wispr Flow app binding disabled\n'
-}
-
 case "${1:-}" in
   apply)
     (($# == 3)) || { usage >&2; exit 2; }
@@ -206,14 +187,6 @@ case "${1:-}" in
     exec 9<"$LOCK_FILE"
     flock 9
     apply_binding "$2" "$3"
-    ;;
-  remove)
-    (($# == 2)) || { usage >&2; exit 2; }
-    command -v "$hyprctl_bin" >/dev/null 2>&1 || fail "hyprctl is required"
-    command -v flock >/dev/null 2>&1 || fail "flock is required"
-    exec 9<"$LOCK_FILE"
-    flock 9
-    remove_binding "$2"
     ;;
   -h | --help | help)
     usage

@@ -242,7 +242,15 @@ QtObject {
 
   Component.onCompleted: refreshStatus()
   Component.onDestruction: {
-    Quickshell.execDetached(["bash", bindingScript, "remove", bindingOwner])
+    // `omarchy plugin remove` deletes the checkout before this runs, so no
+    // plugin script is left to call. Unbind inline; the owner check keeps a
+    // late destruction from dropping a newer instance's binding.
+    Quickshell.execDetached(["hyprctl", "eval",
+      "local s = rawget(_G, \"__ilyazar_wispr_flow_bindings\")\n"
+      + "if type(s) == \"table\" and s.owner == \"" + bindingOwner + "\" then\n"
+      + "  if s.handle ~= nil then s.handle:unbind() end\n"
+      + "  rawset(_G, \"__ilyazar_wispr_flow_bindings\", nil)\n"
+      + "end"])
     // Hand the flow bar back; otherwise removing the plugin in microphone
     // mode leaves Wispr's recording bar hidden.
     if (microphoneMode && state === "running")
