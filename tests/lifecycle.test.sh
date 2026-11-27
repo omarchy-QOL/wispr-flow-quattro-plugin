@@ -90,6 +90,18 @@ jq -e '
     and .wisprFlowManagedBucket == "drawer"
 ' "$TEMP_ROOT/home/.config/omarchy/shell.json" >/dev/null
 
+# Quattro places widgets in centerBegin/centerEnd/tray, not only l/c/r.
+write_config true drawer
+config="$TEMP_ROOT/home/.config/omarchy/shell.json"
+jq '.bar.layout.centerEnd = .bar.layout.center | .bar.layout.center = []' \
+  "$config" >"$config.tmp" && mv "$config.tmp" "$config"
+run_cleanup
+jq -e '
+  .bar.layout.right[0]
+  | .hidden == ["Wispr Flow_status_icon_1"]
+    and .wisprFlowManagedBucket == "drawer"
+' "$config" >/dev/null
+
 write_config true drawer
 run_delayed_cleanup
 jq -e '

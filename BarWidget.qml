@@ -18,7 +18,8 @@ Panel {
   readonly property var wispr: bar && bar.shell
     ? bar.shell.serviceFor(moduleName) : null
   readonly property var nativeTrayItem: findNativeTrayItem()
-  readonly property bool trayPosition: widgetRegion() === "right"
+  readonly property bool trayPosition: ["right", "tray"].indexOf(
+    widgetRegion()) !== -1
   readonly property string wisprState: wispr ? wispr.state : "stopped"
   readonly property bool shown: wisprState !== "stopped"
   readonly property bool transitioning: wisprState === "starting"
@@ -78,33 +79,30 @@ Panel {
     return null
   }
 
-  function widgetRegion() {
+  // Quattro layouts grow regions over time (centerBegin, centerEnd, tray),
+  // so scan every array instead of a fixed list.
+  function findLayoutEntry(id) {
     var layout = bar ? bar.layoutConfig : null
-    var regions = ["left", "center", "right"]
-    for (var r = 0; layout && r < regions.length; r++) {
-      var entries = layout[regions[r]]
+    for (var region in layout) {
+      var entries = layout[region]
       if (!Array.isArray(entries)) continue
       for (var i = 0; i < entries.length; i++)
-        if (entryId(entries[i]) === moduleName) return regions[r]
+        if (entryId(entries[i]) === id)
+          return { region: region, entry: entries[i] }
     }
-    return "center"
+    return null
+  }
+
+  function widgetRegion() {
+    var found = findLayoutEntry(moduleName)
+    return found ? found.region : "center"
   }
 
   function traySettings() {
     var result = { id: "omarchy.tray" }
-    var layout = bar ? bar.layoutConfig : null
-    var regions = ["left", "center", "right"]
-    for (var r = 0; layout && r < regions.length; r++) {
-      var entries = layout[regions[r]]
-      if (!Array.isArray(entries)) continue
-      for (var i = 0; i < entries.length; i++) {
-        if (entryId(entries[i]) !== "omarchy.tray") continue
-        if (typeof entries[i] === "object") {
-          for (var key in entries[i]) result[key] = entries[i][key]
-        }
-        return result
-      }
-    }
+    var found = findLayoutEntry("omarchy.tray")
+    if (found && typeof found.entry === "object")
+      for (var key in found.entry) result[key] = found.entry[key]
     return result
   }
 

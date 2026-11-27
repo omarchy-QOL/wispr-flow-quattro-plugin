@@ -11,12 +11,12 @@ sleep "${WISPR_FLOW_TRAY_CLEANUP_DELAY:-0.25}"
 # A bar move destroys one widget instance and creates another. Restore the
 # native item only after the plugin has actually left the layout. Omarchy
 # persists that removal after destroying the widget, so allow the update to
-# settle instead of treating the first stale read as final.
+# settle instead of treating the first stale read as final. Scan every layout
+# array: Quattro added centerBegin, centerEnd, and tray regions.
 plugin_present() {
   jq -e --arg plugin "$PLUGIN_ID" '
     def entry_id: if type == "object" then (.id // "") else . end;
-    [.bar.layout.left[]?, .bar.layout.center[]?, .bar.layout.right[]?]
-    | map(entry_id) | index($plugin) != null
+    [.bar.layout[]? | arrays | .[]] | map(entry_id) | index($plugin) != null
   ' "$TRAY_CONFIG_FILE" >/dev/null
 }
 
@@ -37,8 +37,7 @@ source omarchy-shell-config
 commit '
   def entry_id: if type == "object" then (.id // "") else . end;
   def plugin_present:
-    [.bar.layout.left[], .bar.layout.center[], .bar.layout.right[]]
-    | map(entry_id) | index($plugin) != null;
+    [.bar.layout[]? | arrays | .[]] | map(entry_id) | index($plugin) != null;
   def restore_wispr:
     if type != "object" or .id != "omarchy.tray"
         or (.wisprFlowManagedId // "") == "" then .
@@ -54,8 +53,6 @@ commit '
     end;
   if plugin_present then .
   else
-    .bar.layout.left |= map(restore_wispr)
-    | .bar.layout.center |= map(restore_wispr)
-    | .bar.layout.right |= map(restore_wispr)
+    .bar.layout |= map_values(if type == "array" then map(restore_wispr) else . end)
   end
 ' --arg plugin "$PLUGIN_ID"
