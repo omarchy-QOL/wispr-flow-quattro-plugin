@@ -7,6 +7,19 @@ wispr_pids() {
   pgrep -u "$USER" -f "$PROCESS_PATTERN" || true
 }
 
+wispr_unit_for_pid() {
+  local pid="$1" unit=""
+
+  [[ -r "/proc/$pid/cgroup" ]] || return 1
+  unit="$(awk -F/ '$1 == "0::" { print $NF; exit }' "/proc/$pid/cgroup")"
+  case "$unit" in
+    app-wispr-flow-*.scope | app-Hyprland-wispr\\x2dflow@*.service)
+      printf '%s\n' "$unit"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
 case "${1:-}" in
   status)
     if [[ -n "$(wispr_pids)" ]]; then
@@ -31,11 +44,20 @@ case "${1:-}" in
   stop)
     mapfile -t pids < <(wispr_pids)
     ((${#pids[@]} == 0)) && exit 0
+    declare -A units=()
+    for pid in "${pids[@]}"; do
+      unit="$(wispr_unit_for_pid "$pid" || true)"
+      [[ -z $unit ]] || units["$unit"]=1
+    done
     kill -TERM "${pids[@]}" 2>/dev/null || true
     for _ in {1..50}; do
       mapfile -t pids < <(wispr_pids)
-      ((${#pids[@]} == 0)) && exit 0
+      ((${#pids[@]} == 0)) && break
       sleep 0.1
+    done
+    for unit in "${!units[@]}"; do
+      systemctl --user kill --kill-whom=all --signal=SIGKILL "$unit" \
+        2>/dev/null || true
     done
     mapfile -t pids < <(wispr_pids)
     ((${#pids[@]} == 0)) || kill -KILL "${pids[@]}" 2>/dev/null || true
