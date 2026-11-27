@@ -14,9 +14,9 @@ Panel {
   readonly property int dotSize: 15
   readonly property string defaultNativeTrayId:
     "Wispr Flow_status_icon_1"
-  readonly property string trayCleanupScript:
+  readonly property string trayScript:
     decodeURIComponent(String(Qt.resolvedUrl(
-      "wispr_flow_tray_cleanup.sh")).replace("file://", ""))
+      "wispr_flow_tray.sh")).replace("file://", ""))
   readonly property var wispr: bar && bar.shell
     ? bar.shell.serviceFor(moduleName) : null
   readonly property var nativeTrayItem: findNativeTrayItem()
@@ -83,76 +83,23 @@ Panel {
 
   // Quattro layouts grow regions over time (centerBegin, centerEnd, tray),
   // so scan every array instead of a fixed list.
-  function findLayoutEntry(id) {
+  function widgetRegion() {
     var layout = bar ? bar.layoutConfig : null
     for (var region in layout) {
       var entries = layout[region]
       if (!Array.isArray(entries)) continue
       for (var i = 0; i < entries.length; i++)
-        if (entryId(entries[i]) === id)
-          return { region: region, entry: entries[i] }
+        if (entryId(entries[i]) === moduleName) return region
     }
-    return null
+    return "center"
   }
 
-  function widgetRegion() {
-    var found = findLayoutEntry(moduleName)
-    return found ? found.region : "center"
-  }
-
-  function traySettings() {
-    var result = { id: "omarchy.tray" }
-    var found = findLayoutEntry("omarchy.tray")
-    if (found && typeof found.entry === "object")
-      for (var key in found.entry) result[key] = found.entry[key]
-    return result
-  }
-
-  function restoreManagedTrayEntry(entry) {
-    var itemId = String(entry.wisprFlowManagedId || "")
-    if (itemId === "") return
-    var bucket = String(entry.wisprFlowManagedBucket || "drawer")
-    var pinned = entry.pinned instanceof Array ? entry.pinned.slice() : []
-    var hidden = entry.hidden instanceof Array ? entry.hidden.slice() : []
-    pinned = pinned.filter(function(value) { return value !== itemId })
-    hidden = hidden.filter(function(value) { return value !== itemId })
-    if (bucket === "pinned") pinned.push(itemId)
-    if (bucket === "hidden") hidden.push(itemId)
-    entry.pinned = pinned
-    entry.hidden = hidden
-    delete entry.wisprFlowManagedId
-    delete entry.wisprFlowManagedBucket
-  }
-
+  // The script owns the omarchy.tray entry: Omarchy 4.5 rejects
+  // updateEntryInline for ids other than this plugin's own.
   function ensureNativeTrayHidden() {
-    if (!nativeTrayItem || !bar || !bar.shell
-        || typeof bar.shell.updateEntryInline !== "function") return
-    var itemId = String(nativeTrayItem.id || "")
-    if (itemId === "") return
-    var entry = traySettings()
-    var before = JSON.stringify(entry)
-    var pinned = entry.pinned instanceof Array ? entry.pinned.slice() : []
-    var hidden = entry.hidden instanceof Array ? entry.hidden.slice() : []
-    var managedId = String(entry.wisprFlowManagedId || "")
-    if (managedId !== "" && managedId !== itemId) {
-      restoreManagedTrayEntry(entry)
-      pinned = entry.pinned.slice()
-      hidden = entry.hidden.slice()
-      managedId = ""
-    }
-    if (managedId === "") {
-      entry.wisprFlowManagedId = itemId
-      entry.wisprFlowManagedBucket = hidden.indexOf(itemId) !== -1
-        ? "hidden" : pinned.indexOf(itemId) !== -1 ? "pinned" : "drawer"
-    }
-    var pinnedIndex = pinned.indexOf(itemId)
-    if (pinnedIndex !== -1) pinned.splice(pinnedIndex, 1)
-    if (hidden.indexOf(itemId) === -1) hidden.push(itemId)
-
-    entry.pinned = pinned
-    entry.hidden = hidden
-    if (JSON.stringify(entry) !== before)
-      bar.shell.updateEntryInline("omarchy.tray", entry)
+    var itemId = nativeTrayItem ? String(nativeTrayItem.id || "") : ""
+    if (itemId !== "")
+      Quickshell.execDetached(["bash", trayScript, "hide", itemId])
   }
 
   function openNativeMenu() {
@@ -219,7 +166,7 @@ Panel {
       wispr.setMicrophoneMode(microphoneMode)
   })
   Component.onDestruction: Quickshell.execDetached([
-    "bash", trayCleanupScript
+    "bash", trayScript, "restore"
   ])
 
   Connections {

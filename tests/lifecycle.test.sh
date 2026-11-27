@@ -8,17 +8,9 @@ trap 'rm -rf "$TEMP_ROOT"' EXIT
 
 mkdir -p "$TEMP_ROOT/bin" "$TEMP_ROOT/home/.config/omarchy"
 
-cat >"$TEMP_ROOT/bin/omarchy-shell-config" <<'SCRIPT'
-CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json"
-NORMALIZE='.'
-commit() {
-  local program="$1" temporary
-  shift
-  temporary="$(mktemp)"
-  jq -e "$@" "$program" "$CONFIG_FILE" >"$temporary"
-  mv "$temporary" "$CONFIG_FILE"
-}
-SCRIPT
+# Keep tests away from the live shell.
+printf '#!/usr/bin/env bash\nexit 0\n' >"$TEMP_ROOT/bin/omarchy-shell"
+chmod +x "$TEMP_ROOT/bin/omarchy-shell"
 
 write_config() {
   local include_plugin="$1" bucket="$2"
@@ -48,7 +40,7 @@ run_cleanup() {
     WISPR_FLOW_TRAY_CLEANUP_DELAY=0 \
     WISPR_FLOW_TRAY_CLEANUP_RETRIES=1 \
     WISPR_FLOW_TRAY_CLEANUP_INTERVAL=0 \
-    bash "$ROOT/wispr_flow_tray_cleanup.sh"
+    bash "$ROOT/wispr_flow_tray.sh" restore
 }
 
 run_delayed_cleanup() {
@@ -58,7 +50,7 @@ run_delayed_cleanup() {
     WISPR_FLOW_TRAY_CLEANUP_DELAY=0 \
     WISPR_FLOW_TRAY_CLEANUP_RETRIES=20 \
     WISPR_FLOW_TRAY_CLEANUP_INTERVAL=0.02 \
-    bash "$ROOT/wispr_flow_tray_cleanup.sh" &
+    bash "$ROOT/wispr_flow_tray.sh" restore &
   local cleanup_pid=$!
 
   sleep 0.05
@@ -110,6 +102,47 @@ jq -e '
     and (has("wisprFlowManagedId") | not)
     and (has("wisprFlowManagedBucket") | not)
 ' "$TEMP_ROOT/home/.config/omarchy/shell.json" >/dev/null
+
+run_hide() {
+  HOME="$TEMP_ROOT/home" \
+    XDG_CONFIG_HOME="$TEMP_ROOT/home/.config" \
+    PATH="$TEMP_ROOT/bin:$PATH" \
+    bash "$ROOT/wispr_flow_tray.sh" hide "Wispr Flow_status_icon_1"
+}
+
+# Hiding remembers where the user kept the native item.
+write_config true drawer
+config="$TEMP_ROOT/home/.config/omarchy/shell.json"
+jq '.bar.layout.right[0] |= (.hidden = [] | .pinned = ["Wispr Flow_status_icon_1"]
+  | del(.wisprFlowManagedId, .wisprFlowManagedBucket))' \
+  "$config" >"$config.tmp" && mv "$config.tmp" "$config"
+run_hide
+jq -e '
+  .bar.layout.right[0]
+  | .hidden == ["Wispr Flow_status_icon_1"] and .pinned == []
+    and .wisprFlowManagedBucket == "pinned"
+' "$config" >/dev/null
+
+# Desktop overlays symlink shell.json; writes must keep the link and mode.
+mkdir -p "$TEMP_ROOT/overlay"
+mv "$config" "$TEMP_ROOT/overlay/shell.json"
+chmod 644 "$TEMP_ROOT/overlay/shell.json"
+ln -s "$TEMP_ROOT/overlay/shell.json" "$config"
+jq '.bar.layout.right[0].hidden = []' "$TEMP_ROOT/overlay/shell.json" \
+  >"$config.tmp" && cat "$config.tmp" >"$TEMP_ROOT/overlay/shell.json"
+rm "$config.tmp"
+run_hide
+[[ -L $config ]]
+[[ $(stat -c %a "$TEMP_ROOT/overlay/shell.json") == 644 ]]
+jq -e '.bar.layout.right[0].hidden == ["Wispr Flow_status_icon_1"]' \
+  "$config" >/dev/null
+
+# An already hidden item must not rewrite the file and reload the bar.
+before="$(stat -c %Y.%y "$TEMP_ROOT/overlay/shell.json")"
+sleep 0.01
+run_hide
+[[ $before == "$(stat -c %Y.%y "$TEMP_ROOT/overlay/shell.json")" ]]
+rm "$config"
 
 cat >"$TEMP_ROOT/bin/hyprctl" <<'SCRIPT'
 #!/usr/bin/env bash
