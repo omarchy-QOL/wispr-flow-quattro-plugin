@@ -40,7 +40,7 @@ run_cleanup() {
     WISPR_FLOW_TRAY_CLEANUP_DELAY=0 \
     WISPR_FLOW_TRAY_CLEANUP_RETRIES=1 \
     WISPR_FLOW_TRAY_CLEANUP_INTERVAL=0 \
-    bash "$ROOT/wispr_flow_tray.sh" restore
+    bash "$ROOT/scripts/wispr_flow_tray.sh" restore
 }
 
 run_delayed_cleanup() {
@@ -50,7 +50,7 @@ run_delayed_cleanup() {
     WISPR_FLOW_TRAY_CLEANUP_DELAY=0 \
     WISPR_FLOW_TRAY_CLEANUP_RETRIES=20 \
     WISPR_FLOW_TRAY_CLEANUP_INTERVAL=0.02 \
-    bash "$ROOT/wispr_flow_tray.sh" restore &
+    bash "$ROOT/scripts/wispr_flow_tray.sh" restore &
   local cleanup_pid=$!
 
   sleep 0.05
@@ -107,7 +107,7 @@ run_hide() {
   HOME="$TEMP_ROOT/home" \
     XDG_CONFIG_HOME="$TEMP_ROOT/home/.config" \
     PATH="$TEMP_ROOT/bin:$PATH" \
-    bash "$ROOT/wispr_flow_tray.sh" hide "Wispr Flow_status_icon_1"
+    bash "$ROOT/scripts/wispr_flow_tray.sh" hide "Wispr Flow_status_icon_1"
 }
 
 # Hiding remembers where the user kept the native item.
@@ -164,7 +164,7 @@ chmod +x "$TEMP_ROOT/bin/hyprctl"
 WISPR_FLOW_TEST_LUA="$TEMP_ROOT/lua" \
   WISPR_FLOW_HYPRCTL_BIN="$TEMP_ROOT/bin/hyprctl" \
   XDG_RUNTIME_DIR="$TEMP_ROOT" \
-  bash "$ROOT/wispr_flow_bindings.sh" apply Ctrl+Shift+Insert owner-one \
+  bash "$ROOT/scripts/wispr_flow_bindings.sh" apply Ctrl+Shift+Insert owner-one \
   >/dev/null
 
 rg -Fq 'hl.unbind(keys)' "$TEMP_ROOT/lua"
@@ -179,7 +179,7 @@ if rg -Fq 'set_enabled' "$TEMP_ROOT/lua"; then
 fi
 
 # Starting without Wispr Flow must fail loudly, not silently.
-if output="$(PATH=/usr/bin:/bin bash "$ROOT/wispr_flow_control.sh" start \
+if output="$(PATH=/usr/bin:/bin bash "$ROOT/scripts/wispr_flow_control.sh" start \
   2>&1)"; then
   printf 'start succeeded without wispr-flow\n' >&2
   exit 1
