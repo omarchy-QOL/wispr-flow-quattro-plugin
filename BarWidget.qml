@@ -3,402 +3,161 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Services.SystemTray
-import qs.Commons
 import qs.Ui
+import "logic/layout.js" as Layout
+import "ui/bar" as BarUi
+import "ui/menu" as MenuUi
+import "ui/settings" as SettingsUi
 
 Panel {
-  id: root
-  moduleName: "ilyazar.wispr-flow"
+    id: root
 
-  readonly property string defaultToggleShortcut: "Ctrl+Shift+Insert"
-  readonly property int dotSize: 15
-  readonly property string defaultNativeTrayId:
-    "Wispr Flow_status_icon_1"
-  readonly property string trayScript:
-    decodeURIComponent(String(Qt.resolvedUrl(
-      "wispr_flow_tray.sh")).replace("file://", ""))
-  readonly property var wispr: bar && bar.shell
-    ? bar.shell.serviceFor(moduleName) : null
-  readonly property var nativeTrayItem: findNativeTrayItem()
-  readonly property bool trayPosition: ["right", "tray"].indexOf(
-    widgetRegion()) !== -1
-  readonly property string wisprState: wispr ? wispr.state : "stopped"
-  readonly property bool shown: wisprState !== "stopped"
-  readonly property bool transitioning: wisprState === "starting"
-    || wisprState === "stopping"
-  readonly property color dim: Qt.darker(Color.foreground, 1.5)
-  readonly property string toggleShortcut: String(setting(
-    "toggleShortcut", defaultToggleShortcut))
-  readonly property bool microphoneMode:
-    setting("microphoneMode", false) === true
-  readonly property bool showingMicrophone: microphoneMode
-    && wispr && wispr.dictationState === "recording"
-  property bool applyingShortcut: false
-  property bool nativeMenuOpen: false
-  property string pendingShortcut: ""
-  property string shortcutApplyError: ""
+    moduleName: "ilyazar.wispr-flow"
 
-  component Caption: Text {
-    width: parent.width
-    color: root.dim
-    font.pixelSize: Style.font.caption
-  }
+    readonly property string defaultToggleShortcut: "Ctrl+Shift+Insert"
+    readonly property string nativeTrayPrefix: "Wispr Flow_status_icon_"
+    readonly property string trayScript: Layout.localPath(Qt.resolvedUrl("scripts/wispr_flow_tray.sh"))
+    readonly property var wispr: bar && bar.shell ? bar.shell.serviceFor(moduleName) : null
+    readonly property var nativeTrayItem: SystemTray.items.values.find(item => String(item.id || "").startsWith(
+                                                                                   nativeTrayPrefix)) || null
+    readonly property bool trayPosition: ["right", "tray"].includes(Layout.regionOf(bar ? bar.layoutConfig : null,
+                                                                                    moduleName))
 
-  component SmallButton: Button {
-    fontSize: Style.font.bodySmall
-    bordered: true
-    focusable: true
-  }
+    readonly property string wisprState: wispr ? wispr.state : "stopped"
+    readonly property bool shown: wisprState !== "stopped"
+    readonly property bool transitioning: wisprState === "starting" || wisprState === "stopping"
+    readonly property string toggleShortcut: String(setting("toggleShortcut", defaultToggleShortcut))
+    readonly property bool microphoneMode: setting("microphoneMode", false) === true
+    readonly property bool showingMicrophone: microphoneMode && wispr !== null && wispr.dictationState === "recording"
 
-  function persistSettings(values) {
-    var entry = {
-      id: root.moduleName,
-      microphoneMode: root.microphoneMode,
-      toggleShortcut: root.toggleShortcut
+    property bool nativeMenuOpen: false
+
+    function persistSettings(values) {
+        const entry = Object.assign({
+                                        id: root.moduleName,
+                                        microphoneMode: root.microphoneMode,
+                                        toggleShortcut: root.toggleShortcut
+                                    }, values);
+        root.settings = entry;
+        if (root.bar && root.bar.shell && typeof root.bar.shell.updateEntryInline === "function")
+            root.bar.shell.updateEntryInline(root.moduleName, entry);
     }
-    for (var key in values) entry[key] = values[key]
 
-    root.settings = entry
-    if (root.bar && root.bar.shell
-        && typeof root.bar.shell.updateEntryInline === "function")
-      root.bar.shell.updateEntryInline(root.moduleName, entry)
-  }
-
-  function entryId(entry) {
-    if (typeof entry === "string") return entry
-    return entry && entry.id !== undefined ? String(entry.id) : ""
-  }
-
-  function findNativeTrayItem() {
-    var values = SystemTray.items.values
-    for (var i = 0; i < values.length; i++) {
-      var item = values[i]
-      var itemId = String(item.id || "")
-      if (itemId === defaultNativeTrayId
-          || itemId.indexOf("Wispr Flow_status_icon_") === 0)
-        return item
+    // The script owns the omarchy.tray entry: Omarchy 4.5 rejects
+    // updateEntryInline for ids other than this plugin's own.
+    function ensureNativeTrayHidden() {
+        const itemId = nativeTrayItem ? String(nativeTrayItem.id || "") : "";
+        if (itemId !== "")
+            Quickshell.execDetached(["bash", trayScript, "hide", itemId]);
     }
-    return null
-  }
 
-  // Quattro layouts grow regions over time (centerBegin, centerEnd, tray),
-  // so scan every array instead of a fixed list.
-  function widgetRegion() {
-    var layout = bar ? bar.layoutConfig : null
-    for (var region in layout) {
-      var entries = layout[region]
-      if (!Array.isArray(entries)) continue
-      for (var i = 0; i < entries.length; i++)
-        if (entryId(entries[i]) === moduleName) return region
+    function openNativeMenu() {
+        if (!nativeTrayItem || !nativeTrayItem.menu)
+            return;
+        controller.hide();
+        nativeMenuOpen = true;
     }
-    return "center"
-  }
 
-  // The script owns the omarchy.tray entry: Omarchy 4.5 rejects
-  // updateEntryInline for ids other than this plugin's own.
-  function ensureNativeTrayHidden() {
-    var itemId = nativeTrayItem ? String(nativeTrayItem.id || "") : ""
-    if (itemId !== "")
-      Quickshell.execDetached(["bash", trayScript, "hide", itemId])
-  }
-
-  function openNativeMenu() {
-    if (!nativeTrayItem || !nativeTrayItem.menu) return
-    controller.hide()
-    nativeMenuOpen = true
-  }
-
-  function moveWidgetToTray(moveToTray) {
-    nativeMenuOpen = false
-    if (!bar) return
-    var target = moveToTray ? "omarchy.tray" : "omarchy.clock"
-    bar.run("omarchy bar move " + moduleName + " --after " + target)
-  }
-
-  function close() {
-    nativeMenuOpen = false
-    controller.hide()
-  }
-
-  function applyShortcut(toggleValue) {
-    if (applyingShortcut) return
-    var nextToggle = String(toggleValue || "").trim()
-    if (nextToggle === "") {
-      shortcutApplyError = "Enter a shortcut."
-      toggleShortcutField.forceActiveFocus()
-      return
+    function moveWidgetToTray(moveToTray) {
+        nativeMenuOpen = false;
+        if (bar)
+            bar.run("omarchy bar move " + moduleName + " --after " + (moveToTray ? "omarchy.tray" : "omarchy.clock"));
     }
-    if (!wispr || typeof wispr.applyBinding !== "function") return
-    pendingShortcut = nextToggle
-    shortcutApplyError = ""
-    applyingShortcut = true
-    wispr.applyBinding(nextToggle)
-  }
 
-  function resetShortcut() {
-    toggleShortcutField.text = defaultToggleShortcut
-    applyShortcut(defaultToggleShortcut)
-  }
-
-  function setMicrophoneMode(enabled) {
-    persistSettings({ microphoneMode: enabled })
-    if (wispr && typeof wispr.setMicrophoneMode === "function")
-      wispr.setMicrophoneMode(enabled)
-  }
-
-  function openFlow(path, closePanel) {
-    if (!bar) return
-    bar.run("wispr-flow 'wispr-flow://" + path + "'")
-    if (closePanel) close()
-  }
-
-  onOpenedChanged: if (opened) {
-    toggleShortcutField.text = toggleShortcut
-    shortcutApplyError = ""
-    Qt.callLater(function() { keyCatcher.forceActiveFocus() })
-  }
-
-  Component.onCompleted: Qt.callLater(function() {
-    ensureNativeTrayHidden()
-    if (wispr && typeof wispr.configureBinding === "function")
-      wispr.configureBinding(toggleShortcut)
-    if (wispr && typeof wispr.setMicrophoneMode === "function")
-      wispr.setMicrophoneMode(microphoneMode)
-  })
-  Component.onDestruction: Quickshell.execDetached([
-    "bash", trayScript, "restore"
-  ])
-
-  Connections {
-    target: root.wispr
-    function onBindingFinished(shortcut, success) {
-      if (!root.applyingShortcut || shortcut !== root.pendingShortcut) return
-      root.applyingShortcut = false
-      if (success) {
-        root.persistSettings({ toggleShortcut: shortcut })
-        root.close()
-      } else {
-        root.shortcutApplyError = root.wispr.bindingError
-        toggleShortcutField.forceActiveFocus()
-      }
+    function close() {
+        nativeMenuOpen = false;
+        controller.hide();
     }
-  }
 
-  onNativeTrayItemChanged: {
-    ensureNativeTrayHidden()
-    if (!nativeTrayItem) nativeMenuOpen = false
-  }
-
-  visible: shown
-  implicitWidth: shown ? button.implicitWidth : 0
-  implicitHeight: shown ? button.implicitHeight : 0
-
-  onTransitioningChanged: {
-    if (transitioning) pulse.restart()
-    else {
-      pulse.stop()
-      opacity = 1
+    function setMicrophoneMode(enabled) {
+        persistSettings({
+                            microphoneMode: enabled
+                        });
+        if (wispr && typeof wispr.setMicrophoneMode === "function")
+            wispr.setMicrophoneMode(enabled);
     }
-  }
 
-  BarIconButton {
-    id: button
-    anchors.fill: parent
-    bar: root.bar
-    text: root.showingMicrophone ? "󰍬" : "●"
-    foreground: "#a77bd8"
-    useActiveColor: false
-    active: root.opened || root.nativeMenuOpen
-    slotSize: Style.bar.statusSlot
-    fontSize: root.showingMicrophone ? Style.font.caption : root.dotSize
-    tooltipText: root.wispr ? root.wispr.tooltip : "Wispr Flow"
-    onPressed: function(mouseButton) {
-      if (mouseButton === Qt.RightButton) {
-        root.openNativeMenu()
-      } else {
-        root.nativeMenuOpen = false
-        root.toggle()
-      }
+    function openFlowPage(path) {
+        if (bar)
+            bar.run("wispr-flow 'wispr-flow://" + path + "'");
+        close();
     }
-  }
 
-  WisprMenu {
-    anchorItem: button
-    owner: root
-    bar: root.bar
-    open: root.nativeMenuOpen
-    trayItem: root.nativeTrayItem
-    trayPosition: root.trayPosition
-    onTrayPositionRequested: function(moveToTray) {
-      root.moveWidgetToTray(moveToTray)
+    onNativeTrayItemChanged: {
+        ensureNativeTrayHidden();
+        if (!nativeTrayItem)
+            nativeMenuOpen = false;
     }
-  }
 
-  KeyboardPanel {
-    id: popup
-    anchorItem: button
-    owner: root
-    bar: root.bar
-    open: root.opened
-    focusTarget: keyCatcher
-    contentWidth: popup.fittedContentWidth(Style.space(320))
-    contentHeight: popup.fittedContentHeight(panelContent.implicitHeight)
+    Component.onCompleted: Qt.callLater(function () {
+        ensureNativeTrayHidden();
+        if (wispr && typeof wispr.configureBinding === "function")
+            wispr.configureBinding(toggleShortcut);
+        if (wispr && typeof wispr.setMicrophoneMode === "function")
+            wispr.setMicrophoneMode(microphoneMode);
+    })
+    Component.onDestruction: Quickshell.execDetached(["bash", trayScript, "restore"])
 
-    PanelKeyCatcher {
-      id: keyCatcher
-      anchors.fill: parent
-      blocked: toggleShortcutField.activeFocus
-      onCloseRequested: root.close()
-      onTabRequested: function(direction) { root.switchPanel(direction) }
+    visible: shown
+    implicitWidth: shown ? button.implicitWidth : 0
+    implicitHeight: shown ? button.implicitHeight : 0
 
-      Column {
-        id: panelContent
-        width: parent.width
-        spacing: Style.space(8)
-
-        Item {
-          width: parent.width
-          implicitHeight: Math.max(
-            keyBindingsHeader.implicitHeight,
-            displayModeRow.implicitHeight)
-
-          PanelSectionHeader {
-            id: keyBindingsHeader
-            text: "Key Bindings"
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-          }
-
-          Row {
-            id: displayModeRow
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.space(5)
-
-            PanelSectionHeader {
-              id: displayModeLabel
-              text: root.microphoneMode
-                ? "Wispr Flow widget" : "Microphone"
-              anchors.verticalCenter: parent.verticalCenter
+    BarUi.WisprButton {
+        id: button
+        anchors.fill: parent
+        bar: root.bar
+        microphone: root.showingMicrophone
+        transitioning: root.transitioning
+        active: root.opened || root.nativeMenuOpen
+        tooltipText: root.wispr ? root.wispr.tooltip : "Wispr Flow"
+        onPressed: function (mouseButton) {
+            if (mouseButton === Qt.RightButton) {
+                root.openNativeMenu();
+            } else {
+                root.nativeMenuOpen = false;
+                root.toggle();
             }
-
-            ToggleSwitch {
-              id: displayModeSwitch
-              anchors.verticalCenter: displayModeLabel.verticalCenter
-              anchors.verticalCenterOffset: Math.round(
-                displayModeLabel.topPadding / 2)
-              trackHeight: Math.round(
-                displayModeLabel.font.pixelSize * 1.2)
-              cursorPad: Style.space(3)
-              checked: root.microphoneMode
-              onToggled: root.setMicrophoneMode(!checked)
-
-              PanelToolTip {
-                visible: displayModeSwitch.containsMouse
-                text: root.microphoneMode
-                  ? "Switch to the horizontal Wispr Flow widget"
-                  : "Switch to the purple microphone indicator"
-              }
-            }
-          }
         }
-
-        Caption {
-          text: "Start or stop Wispr Flow"
-        }
-
-        TextField {
-          id: toggleShortcutField
-          width: parent.width
-          placeholderText: root.defaultToggleShortcut
-          onTextChanged: root.shortcutApplyError = ""
-          onAccepted: root.applyShortcut(text)
-          Keys.onEscapePressed: root.close()
-        }
-
-        Row {
-          spacing: Style.space(6)
-
-          SmallButton {
-            text: "Apply"
-            enabled: !root.applyingShortcut
-              && toggleShortcutField.text.trim() !== ""
-            onClicked: root.applyShortcut(toggleShortcutField.text)
-          }
-
-          SmallButton {
-            text: "Reset"
-            enabled: !root.applyingShortcut
-            onClicked: root.resetShortcut()
-          }
-
-          SmallButton {
-            text: "?"
-            tooltipText:
-              "Use one main key, optionally with Ctrl, Alt, Shift, or Super."
-              + "\nExamples: Ctrl+Shift+Insert, Super+F12, Alt+Space."
-              + "\nA modifier alone, such as Ctrl, is not valid."
-            fontSize: Style.font.caption
-            horizontalPadding: Style.space(5)
-          }
-        }
-
-        Text {
-          visible: root.shortcutApplyError !== ""
-          width: parent.width
-          text: root.shortcutApplyError
-          color: Color.urgent
-          font.pixelSize: Style.font.caption
-          wrapMode: Text.WordWrap
-        }
-
-        Caption {
-          text: "Toggle recording"
-        }
-
-        SmallButton {
-          width: parent.width
-          text: "Ctrl+Insert · Change in Wispr Flow"
-          leftAlign: true
-          onClicked: root.openFlow("open/Settings/Shortcuts", true)
-        }
-
-        PanelSeparator {}
-
-        PanelSectionHeader {
-          text: "Dictionary"
-        }
-
-        SmallButton {
-          width: parent.width
-          text: "Open Wispr Flow dictionary"
-          leftAlign: true
-          onClicked: root.openFlow("open/Dictionary", true)
-        }
-      }
-    }
-  }
-
-  SequentialAnimation {
-    id: pulse
-    loops: Animation.Infinite
-
-    NumberAnimation {
-      target: root
-      property: "opacity"
-      from: 0.4
-      to: 1
-      duration: 700
-      easing.type: Easing.InOutQuad
     }
 
-    NumberAnimation {
-      target: root
-      property: "opacity"
-      from: 1
-      to: 0.4
-      duration: 700
-      easing.type: Easing.InOutQuad
+    MenuUi.TrayMenu {
+        anchorItem: button
+        owner: root
+        bar: root.bar
+        open: root.nativeMenuOpen
+        trayItem: root.nativeTrayItem
+        trayPosition: root.trayPosition
+        onTrayPositionRequested: function (moveToTray) {
+            root.moveWidgetToTray(moveToTray);
+        }
+        onTabRequested: function (direction) {
+            root.switchPanel(direction);
+        }
     }
-  }
+
+    SettingsUi.SettingsPanel {
+        anchorItem: button
+        owner: root
+        bar: root.bar
+        open: root.opened
+        wispr: root.wispr
+        microphoneMode: root.microphoneMode
+        currentShortcut: root.toggleShortcut
+        defaultShortcut: root.defaultToggleShortcut
+        onModeRequested: function (microphone) {
+            root.setMicrophoneMode(microphone);
+        }
+        onShortcutSaved: function (shortcut) {
+            root.persistSettings({
+                                     toggleShortcut: shortcut
+                                 });
+            root.close();
+        }
+        onPageRequested: function (path) {
+            root.openFlowPage(path);
+        }
+        onTabRequested: function (direction) {
+            root.switchPanel(direction);
+        }
+    }
 }
