@@ -7,9 +7,10 @@ set -euo pipefail
 #   restore         put the native item back once the plugin left the layout
 #
 # Omarchy 4.5 scopes updateEntryInline to a plugin's own id, so QML can no
-# longer write the tray entry. Writes go in place instead of through
-# omarchy-shell-config's mv, which would replace a symlinked shell.json (as
-# managed by desktop overlays) with a plain file and reset its mode.
+# longer write the tray entry. omarchy-shell-config's mv would replace a
+# symlinked shell.json (as managed by desktop overlays) with a plain file, so
+# writes rename a temporary file over the link's target instead. Truncating in
+# place let the shell read a half-written file and fall back to defaults.
 
 readonly PLUGIN_ID="ilyazar.wispr-flow"
 readonly CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json"
@@ -55,8 +56,21 @@ apply() {
   shift
   next="$(jq --arg plugin "$PLUGIN_ID" "$@" "$JQ_DEFS $program" "$CONFIG_FILE")"
   [[ $next == "$(jq . "$CONFIG_FILE")" ]] && return 0
-  printf '%s\n' "$next" >"$CONFIG_FILE"
+  write_config "$next"
   omarchy-shell -q shell reloadConfig >/dev/null 2>&1 || true
+}
+
+# Replace the real file atomically, keeping a symlinked path and its mode.
+write_config() {
+  local target tmp
+  target="$(readlink -f "$CONFIG_FILE")"
+  tmp="$(mktemp "${target%/*}/.shell.json.XXXXXX")"
+  if ! { printf '%s\n' "$1" >"$tmp" &&
+    chmod --reference="$target" "$tmp" &&
+    mv -f "$tmp" "$target"; }; then
+    rm -f "$tmp"
+    return 1
+  fi
 }
 
 plugin_present() {

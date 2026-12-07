@@ -131,9 +131,13 @@ ln -s "$TEMP_ROOT/overlay/shell.json" "$config"
 jq '.bar.layout.right[0].hidden = []' "$TEMP_ROOT/overlay/shell.json" \
   >"$config.tmp" && cat "$config.tmp" >"$TEMP_ROOT/overlay/shell.json"
 rm "$config.tmp"
+inode_before="$(stat -c %i "$TEMP_ROOT/overlay/shell.json")"
 run_hide
 [[ -L $config ]]
 [[ $(stat -c %a "$TEMP_ROOT/overlay/shell.json") == 644 ]]
+# The write is a rename, so the shell never reads a half-written file.
+[[ $inode_before != "$(stat -c %i "$TEMP_ROOT/overlay/shell.json")" ]]
+[[ -z $(compgen -G "$TEMP_ROOT/overlay/.shell.json.*") ]]
 jq -e '.bar.layout.right[0].hidden == ["Wispr Flow_status_icon_1"]' \
   "$config" >/dev/null
 
